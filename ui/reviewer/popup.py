@@ -200,9 +200,13 @@ class ReviewerDictionaryPopup(QDialog):
                 self, Qt.Edge.LeftEdge, Qt.CursorShape.SizeHorCursor,
             ),
         }
+        self._position_resize_handles()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        self._position_resize_handles()
+
+    def _position_resize_handles(self):
         if not hasattr(self, "_resize_handles"):
             return
 
