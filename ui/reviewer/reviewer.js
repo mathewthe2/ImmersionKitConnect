@@ -1,25 +1,22 @@
 (function () {
     "use strict";
 
-    // Anki resets card content between question/answer renders. Reinstall
-    // the listener idempotently, and scope lookups to the current card (#qa).
-    const qa = document.getElementById("qa");
-    if (!qa || qa.__ikSelectionLookupInstalled) {
-        return;
-    }
-    qa.__ikSelectionLookupInstalled = true;
-
+    // The review card's #qa node is populated and replaced dynamically.
+    // Listen at document level so the script can load before #qa exists.
     const MAX_SELECTION_LENGTH = 80;
-    const MIN_WORD_LENGTH = 1;
 
-    function isInsideCard(node) {
+    function getCardElement(node) {
         if (!node) {
-            return false;
+            return null;
         }
+
         const element = node.nodeType === Node.ELEMENT_NODE
             ? node
             : node.parentElement;
-        return !!element && qa.contains(element);
+
+        return element && element.closest
+            ? element.closest("#qa")
+            : null;
     }
 
     function isIgnoredTarget(target) {
@@ -30,35 +27,11 @@
         );
     }
 
-    function selectionRect(selection) {
-        try {
-            const range = selection.getRangeAt(0);
-            const rect = range.getBoundingClientRect();
-            if (!rect || (!rect.width && !rect.height)) {
-                return null;
-            }
-            return {
-                x: Math.round(rect.left),
-                y: Math.round(rect.bottom)
-            };
-        } catch (_) {
-            return null;
-        }
-    }
-
-    function normalizeSelection(text) {
-        return String(text || "")
-            .replace(/\s+/g, " ")
-            .trim()
-            .slice(0, MAX_SELECTION_LENGTH);
-    }
-
     function onMouseUp(event) {
         if (event.button !== 0 || isIgnoredTarget(event.target)) {
             return;
         }
 
-        // Wait a tick for the browser selection to settle after mouseup.
         window.setTimeout(function () {
             const selection = window.getSelection();
             if (!selection || !selection.rangeCount) {
@@ -66,36 +39,42 @@
             }
 
             const range = selection.getRangeAt(0);
-            if (!isInsideCard(range.commonAncestorContainer)) {
+            const card = getCardElement(range.commonAncestorContainer);
+
+            if (!card) {
                 return;
             }
 
-            const word = normalizeSelection(selection.toString());
-            if (!word || word.length < MIN_WORD_LENGTH) {
+            const word = String(selection.toString() || "")
+                .replace(/\\s+/g, " ")
+                .trim()
+                .slice(0, MAX_SELECTION_LENGTH);
+
+            if (!word) {
                 return;
             }
 
-            const rect = selectionRect(selection);
-            if (!rect) {
+            const rect = range.getBoundingClientRect();
+            if (!rect || (!rect.width && !rect.height)) {
                 return;
             }
 
-            // pycmd messages are handled by the Python add-on hook.
             if (typeof pycmd === "function") {
                 pycmd(
                     "immersionkitconnect:lookup:"
                     + encodeURIComponent(word)
                     + ":"
-                    + rect.x
+                    + Math.round(rect.left)
                     + ":"
-                    + rect.y
+                    + Math.round(rect.bottom)
                 );
             }
         }, 0);
     }
 
-    qa.addEventListener("mouseup", onMouseUp, true);
-
-    // Clear the old handler marker when the reviewer card node is replaced.
-    // This is deliberately local to the card; no global document handlers.
+    // Idempotent even if Anki initializes the reviewer WebView more than once.
+    if (!window.__immersionKitConnectSelectionInstalled) {
+        window.__immersionKitConnectSelectionInstalled = true;
+        document.addEventListener("mouseup", onMouseUp, true);
+    }
 })();
