@@ -209,9 +209,7 @@ class DictionaryBankDatabaseTest(unittest.TestCase):
         legacy.close()
 
     def test_archive_without_supported_banks_rolls_back_source(self):
-        path = self._archive("empty.zip", {
-            "index.json": [],
-        })
+        path = self._archive("empty.zip", {})
         with self.assertRaisesRegex(ValueError, "No term_bank"):
             self.service.import_zip(path)
         self.assertEqual(self.repository.get_all(), [])
