@@ -48,12 +48,14 @@ class ReviewerPopupNavigationTest(unittest.TestCase):
         )
         controller_source = controller_path.read_text(encoding="utf-8")
 
-        self.assertIn("immersionkitconnect:popup-prefetch:", popup_source)
-        self.assertIn('addEventListener("mouseover"', popup_source)
+        self.assertIn("class _DictionaryLinkParser(HTMLParser):", popup_source)
+        self.assertIn("def _schedule_link_prefetch(self, body, current_word):", popup_source)
+        self.assertIn("self._schedule_link_prefetch(body, word)", popup_source)
+        self.assertNotIn('addEventListener("mouseover"', popup_source)
+        self.assertNotIn("popup-prefetch", popup_source)
         self.assertIn("def prefetch(self, word):", popup_source)
         self.assertIn("self._content_cache_limit = 64", popup_source)
-        self.assertIn("immersionkitconnect:popup-prefetch:", controller_source)
-        self.assertIn("popup.prefetch(word)", controller_source)
+        self.assertNotIn("popup-prefetch", controller_source)
 
     def test_controller_handles_popup_lookup_messages(self):
         path = (
