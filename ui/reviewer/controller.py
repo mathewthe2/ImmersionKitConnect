@@ -2,7 +2,7 @@ import os
 from urllib.parse import unquote
 
 from aqt import gui_hooks, mw
-from aqt.qt import QEvent, QTimer
+from aqt.qt import QPoint, QTimer
 from aqt.reviewer import Reviewer
 
 from .popup import close_reviewer_popup, get_reviewer_popup
@@ -34,7 +34,7 @@ def _card_will_show(text, card, kind):
         _REVIEWER_JAVASCRIPT = _load_reviewer_javascript()
 
     # Inject into both question and answer because card content is replaced.
-    return text + "<script>" + _REVIEWER_JAVASCRIPT + "</script>"
+    return text + "\\n<script>" + _REVIEWER_JAVASCRIPT + "</script>"
 
 
 def _handle_js_message(handled, message, context):
@@ -62,9 +62,7 @@ def _handle_js_message(handled, message, context):
     # JavaScript selection coordinates are relative to the reviewer webview.
     # Map them to desktop coordinates and open the floating popup.
     webview = context.web
-    global_position = webview.mapToGlobal(
-        __import__("aqt.qt", fromlist=["QPoint"]).QPoint(x, y)
-    )
+    global_position = webview.mapToGlobal(QPoint(x, y))
 
     def show_popup():
         popup = get_reviewer_popup()
