@@ -196,6 +196,12 @@ def test_pitch_accent_rendering_and_tag_resolution():
     assert "日本" in result
     assert "にほん" in result
     assert 'class="ik-pitch-svg"' in result
+    assert result.count('class="ik-pitch-variant"') == 2
+    assert 'class="ik-pitch-variants"' in result
+    assert "overflow-x: auto" in result
+    assert "flex-wrap: nowrap" in result
+    assert "font-size: 14px" in result
+    assert 'height="44"' in result
     assert "<polyline" in result
     assert 'aria-label="にほん [2]"' in result
     assert 'aria-label="にほん [LHH]"' in result
