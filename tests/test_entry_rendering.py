@@ -210,8 +210,10 @@ def test_pitch_accent_rendering_escapes_untrusted_metadata():
             "term": "<script>",
             "reading": "あ",
             "source": "Kanjium <source>",
-            "pitches": [{"position": 0, "tags": ["<img>"]}],
-            "tag_metadata": {"<img>": {"notes": "<script>alert(1)</script>"}},
+            "pitches": [{"position": 0, "tags": ["<img>", "unsafe-notes"]}],
+            "tag_metadata": {
+                "unsafe-notes": {"notes": "<script>alert(1)</script>"}
+            },
         }],
     )
     assert "<script>" not in result
