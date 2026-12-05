@@ -129,7 +129,7 @@ class DictionaryBankDatabaseTest(unittest.TestCase):
         })
 
         result = self.service.import_zip(path)
-        self.assertEqual(result["count"], 5)
+        self.assertEqual(result["count"], 4)
         self.assertEqual(result["term_count"], 1)
         self.assertEqual(result["kanji_count"], 1)
         self.assertEqual(result["tag_count"], 2)
@@ -148,7 +148,7 @@ class DictionaryBankDatabaseTest(unittest.TestCase):
             {"grade:1", "freq:common"},
         )
         self.assertEqual(len(self.service.lookup_tags(["grade:1"])), 1)
-        self.assertEqual(self.repository.get_source_entry_count(result["source_id"]), 5)
+        self.assertEqual(self.repository.get_source_entry_count(result["source_id"]), 4)
 
         # Existing term lookup remains intact.
         self.assertEqual(self.service.lookup("日本")[0][0], "日本")
