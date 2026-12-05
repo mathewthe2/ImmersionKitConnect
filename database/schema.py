@@ -19,9 +19,7 @@ def initialize_database(db):
             reading TEXT,
             definition_json TEXT NOT NULL,
             source_id INTEGER NOT NULL,
-            FOREIGN KEY (source_id)
-                REFERENCES source(id)
-                ON DELETE CASCADE
+            FOREIGN KEY (source_id) REFERENCES source(id) ON DELETE CASCADE
         )
     """)
 
@@ -35,9 +33,7 @@ def initialize_database(db):
             meanings_json TEXT NOT NULL,
             stats_json TEXT NOT NULL,
             source_id INTEGER NOT NULL,
-            FOREIGN KEY (source_id)
-                REFERENCES source(id)
-                ON DELETE CASCADE
+            FOREIGN KEY (source_id) REFERENCES source(id) ON DELETE CASCADE
         )
     """)
 
@@ -50,46 +46,38 @@ def initialize_database(db):
             notes TEXT,
             score REAL,
             source_id INTEGER NOT NULL,
-            FOREIGN KEY (source_id)
-                REFERENCES source(id)
-                ON DELETE CASCADE,
+            FOREIGN KEY (source_id) REFERENCES source(id) ON DELETE CASCADE,
             UNIQUE(source_id, name, category)
         )
     """)
 
     db.execute("""
-        CREATE INDEX IF NOT EXISTS idx_term_term
-        ON term(term)
+        CREATE TABLE IF NOT EXISTS pitch_accent (
+            id INTEGER PRIMARY KEY,
+            term TEXT NOT NULL,
+            reading TEXT NOT NULL,
+            pitches_json TEXT NOT NULL,
+            source_id INTEGER NOT NULL,
+            FOREIGN KEY (source_id) REFERENCES source(id) ON DELETE CASCADE
+        )
     """)
 
-    db.execute("""
-        CREATE INDEX IF NOT EXISTS idx_term_reading
-        ON term(reading)
-    """)
-
-    db.execute("""
-        CREATE INDEX IF NOT EXISTS idx_term_source
-        ON term(source_id)
-    """)
-
-    db.execute("""
-        CREATE INDEX IF NOT EXISTS idx_kanji_character
-        ON kanji(character)
-    """)
-
-    db.execute("""
-        CREATE INDEX IF NOT EXISTS idx_kanji_source
-        ON kanji(source_id)
-    """)
-
-    db.execute("""
-        CREATE INDEX IF NOT EXISTS idx_tag_name
-        ON tag(name)
-    """)
-
-    db.execute("""
-        CREATE INDEX IF NOT EXISTS idx_tag_source
-        ON tag(source_id)
-    """)
+    for index_name, table, column in (
+        ("idx_term_term", "term", "term"),
+        ("idx_term_reading", "term", "reading"),
+        ("idx_term_source", "term", "source_id"),
+        ("idx_kanji_character", "kanji", "character"),
+        ("idx_kanji_source", "kanji", "source_id"),
+        ("idx_tag_name", "tag", "name"),
+        ("idx_tag_source", "tag", "source_id"),
+        ("idx_pitch_term", "pitch_accent", "term"),
+        ("idx_pitch_reading", "pitch_accent", "reading"),
+        ("idx_pitch_source", "pitch_accent", "source_id"),
+    ):
+        db.execute(
+            "CREATE INDEX IF NOT EXISTS {} ON {}({})".format(
+                index_name, table, column
+            )
+        )
 
     db.commit()
