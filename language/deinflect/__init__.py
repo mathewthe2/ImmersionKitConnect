@@ -1,64 +1,76 @@
 # -*- coding: utf-8 -*-
-import re
+"""Language-specific deinflection providers.
 
-from ...addon.language.deinflect import en, yomitan_js
-from . import ja, ko
+Each provider accepts a surface form and returns an ordered iterable of
+possible dictionary forms. Adding a language does not require changing lookup.
+"""
 
-# ── All supported languages ────────────────────────────────────────────────
-# fmt: (code, display_label, script_family)
-ALL_LANGS = [
-    ("ja", "Japanese (日本語)",            "cjk"),
-    ("en", "English",                     "latin"),
-    ("ko", "Korean (한국어)",              "hangul"),
-]
-ALL_LANG_CODES = {c for c, *_ in ALL_LANGS}
-INFLECTED_LANGS = {
-    "ja", "en", "ko"
+from . import en, ja, ko
+
+DEFAULT_LANGUAGE = "ja"
+SUPPORTED_LANGUAGES = (
+    ("ja", "Japanese"),
+    ("en", "English"),
+    ("ko", "Korean"),
+)
+
+_DEFAULT_PROVIDERS = {
+    "ja": ja.candidates,
+    "en": en.candidates,
+    "ko": ko.candidates,
 }
 
-# Latin-script langs (share same character set, auto-detect can't distinguish)
-LATIN_LANGS = {
-    "en"
-}
 
-# candidates(lang, surface) -> list[str]
-def candidates(lang: str, surface: str):
-    if not surface:
-        return []
-    base = None
-    if lang == "ja":
-        base = ja.candidates(surface)
-    elif lang == "en":
-        base = en.candidates(surface)
-    elif lang == "ko":
-        base = ko.candidates(surface)
-    else:
-        base = [surface]
-    if lang == "en":
-        return base
-    return yomitan_js.enrich(lang, surface, base)
+class LanguageDeinflector:
+    """Dispatch candidate generation to independently testable providers."""
 
-# keep_char(lang, ch) -> bool
-def keep_char(lang: str, ch: str) -> bool:
-    if lang == "ja":
-        return ja.keep_char(ch)
-    if lang == "ko":
-        return ko.keep_char(ch)
-    if lang in LATIN_LANGS:
-        return ch.isalpha() and (ch.isascii() or ord(ch) < 0x0300)
-    # zh default: CJK BMP + Extensions
-    cp = ord(ch)
-    return (
-        (0x3400 <= cp <= 0x9FFF) or
-        (0x20000 <= cp <= 0x2EBEF) or
-        (0x30000 <= cp <= 0x3134F)
-    )
+    def __init__(self, providers=None, candidate_limit=120):
+        self._providers = dict(_DEFAULT_PROVIDERS)
+        if providers:
+            self._providers.update(providers)
+        self.candidate_limit = max(1, int(candidate_limit))
 
-def pick_seed(lang: str, text: str) -> str:
-    text = text or ""
-    if lang == "en" or lang in LATIN_LANGS:
-        return en.pick_word(text)
-    seed = "".join(c for c in text if keep_char(lang, c))
-    if not seed and lang == "ja":
-        seed = "".join(c for c in text if keep_char("zh", c))
-    return seed
+    @staticmethod
+    def normalize_language(language):
+        return str(language or "").strip().lower().replace("_", "-").split("-", 1)[0]
+
+    def register(self, language, provider):
+        code = self.normalize_language(language)
+        if not code:
+            raise ValueError("A language code is required.")
+        if not callable(provider):
+            raise TypeError("A deinflection provider must be callable.")
+        self._providers[code] = provider
+
+    def candidate_forms(self, language, surface):
+        value = str(surface or "").strip()
+        if not value:
+            return []
+
+        code = self.normalize_language(language or DEFAULT_LANGUAGE)
+        provider = self._providers.get(code)
+        if provider is None:
+            return [value]
+
+        forms = [value]
+        seen = {value}
+        for form in provider(value):
+            form = str(form or "").strip()
+            if not form or form in seen:
+                continue
+            seen.add(form)
+            forms.append(form)
+            if len(forms) >= self.candidate_limit:
+                break
+        return forms
+
+
+_default_deinflector = LanguageDeinflector()
+
+
+def candidate_forms(language, surface):
+    return _default_deinflector.candidate_forms(language, surface)
+
+
+def register_provider(language, provider):
+    _default_deinflector.register(language, provider)
