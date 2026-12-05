@@ -1,10 +1,13 @@
 import os
 
+from ..language.deinflect import DEFAULT_LANGUAGE, LanguageDeinflector
+
 
 class DictionaryService:
-    def __init__(self, repository, importer):
+    def __init__(self, repository, importer, deinflector=None):
         self.repository = repository
         self.importer = importer
+        self.deinflector = deinflector or LanguageDeinflector()
 
     def import_zip(self, path):
         path = os.path.abspath(os.path.expanduser(path))
@@ -55,8 +58,9 @@ class DictionaryService:
     def _save_batch(self, source_id, batch):
         self.repository.insert_entries(source_id, batch)
 
-    def lookup(self, word):
-        return self.repository.lookup(word)
+    def lookup(self, word, language=DEFAULT_LANGUAGE):
+        candidates = self.deinflector.candidate_forms(language, word)
+        return self.repository.lookup_many(candidates)
 
     def get_installed(self):
         return self.repository.get_all()
