@@ -46,7 +46,7 @@
             }
 
             const word = String(selection.toString() || "")
-                .replace(/\\s+/g, " ")
+                .replace(/\s+/g, " ")
                 .trim()
                 .slice(0, MAX_SELECTION_LENGTH);
 
