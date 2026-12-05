@@ -95,7 +95,15 @@ def _reviewer_webview_will_show_context_menu(webview, menu):
         return
 
     reviewer = getattr(mw, "reviewer", None)
-    if reviewer is None or webview is not getattr(reviewer, "web", None):
+    reviewer_webview = getattr(reviewer, "web", None)
+    popup = getattr(mw, "_immersionkitconnect_reviewer_popup", None)
+    popup_webview = getattr(popup, "webview", None) if popup is not None else None
+
+    # The dictionary popup is itself an AnkiWebView, so support its native
+    # context menu as well as the original review-card WebView.
+    if webview is not reviewer_webview and webview is not popup_webview:
+        return
+    if webview is popup_webview and (popup is None or not popup.isVisible()):
         return
 
     selected_text = str(webview.selectedText() or "").strip()
