@@ -1,0 +1,78 @@
+from urllib.parse import unquote
+
+from aqt import gui_hooks, mw
+from aqt.qt import QPoint, QTimer
+from aqt.reviewer import Reviewer
+
+from .popup import close_reviewer_popup, get_reviewer_popup
+
+
+def _reviewer_webview_will_set_content(web_content, context):
+    """Load the selection listener into the reviewer's main WebView."""
+    if not isinstance(context, Reviewer):
+        return
+
+    addon_package = mw.addonManager.addonFromModule(__name__)
+    web_content.js.append(
+        f"/_addons/{addon_package}/ui/reviewer/reviewer.js"
+    )
+
+
+def _handle_js_message(handled, message, context):
+    prefix = "immersionkitconnect:lookup:"
+    if not isinstance(message, str) or not message.startswith(prefix):
+        return handled
+
+    if not isinstance(context, Reviewer):
+        return handled
+
+    try:
+        payload = message[len(prefix):].split(":")
+        if len(payload) != 3:
+            return (True, None)
+
+        word = unquote(payload[0]).strip()
+        x = int(payload[1])
+        y = int(payload[2])
+        if not word or len(word) > 80:
+            return (True, None)
+
+    except (TypeError, ValueError):
+        return (True, None)
+
+    # The selection rectangle is relative to the reviewer's WebView.
+    global_position = context.web.mapToGlobal(QPoint(x, y))
+
+    def show_popup():
+        popup = get_reviewer_popup()
+        popup.lookup(word, (global_position.x(), global_position.y()))
+
+    QTimer.singleShot(0, show_popup)
+    return (True, None)
+
+
+def _on_reviewer_state_change(state, *_):
+    if state != "review":
+        close_reviewer_popup()
+
+
+def _on_profile_will_close():
+    close_reviewer_popup()
+
+
+def init_reviewer_lookup():
+    if getattr(mw, "_immersionkitconnect_reviewer_hooks_installed", False):
+        return
+
+    # Files referenced from /_addons/<package>/... must be explicitly
+    # exposed or Anki's local web server will not serve the JavaScript.
+    mw.addonManager.setWebExports(__name__, r"ui/reviewer/.*")
+
+    gui_hooks.webview_will_set_content.append(
+        _reviewer_webview_will_set_content
+    )
+    gui_hooks.webview_did_receive_js_message.append(_handle_js_message)
+    gui_hooks.state_did_change.append(_on_reviewer_state_change)
+    gui_hooks.profile_will_close.append(_on_profile_will_close)
+
+    mw._immersionkitconnect_reviewer_hooks_installed = True

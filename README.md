@@ -18,6 +18,10 @@ Then press Cmd+Return to refresh.
 Use **Immersion Kit → Look up word** to search dictionaries installed through
 **IK Connect Settings → Dictionaries**.
 
+During review, select text in the card and release the mouse button to open
+the dictionary popup beside the selected text. The popup uses the same
+installed dictionaries and renderer as the full lookup dialog.
+
 Dictionary data is stored per Anki profile:
 
 ```text
@@ -37,6 +41,7 @@ Run tests from the add-ons directory:
 
 ```bash
 python -m immersionkitconnect.tests.test_database_paths
+python -m immersionkitconnect.tests.test_reviewer_javascript
 python -m immersionkitconnect.tests.test_dictionary_preview /path/to/dictionary.zip 彼女
 python -m immersionkitconnect.tests.test_entry_rendering
 python -m immersionkitconnect.tests.test_dictionary_resources
