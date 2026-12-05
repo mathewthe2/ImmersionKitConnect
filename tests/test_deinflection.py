@@ -17,9 +17,8 @@ class LanguageDeinflectionTest(unittest.TestCase):
         self.assertIn("食べる", forms)
 
     def test_english_irregular_form_includes_lemma(self):
-        forms = candidate_forms("en", "went")
-        self.assertEqual(forms[0], "went")
-        self.assertIn("go", forms)
+        self.assertEqual(candidate_forms("en", "went")[0], "went")
+        self.assertIn("go", candidate_forms("en", "went"))
 
     def test_english_irregular_noun_uses_bundled_map(self):
         self.assertIn("child", candidate_forms("en", "children"))
@@ -66,26 +65,10 @@ class DictionaryLookupDeinflectionIntegrationTest(unittest.TestCase):
         self.repository.insert_entries(
             self.source_id,
             [
-                {
-                    "term": "食べる",
-                    "reading": "たべる",
-                    "definition_json": "[]",
-                },
-                {
-                    "term": "go",
-                    "reading": "",
-                    "definition_json": "[]",
-                },
-                {
-                    "term": "child",
-                    "reading": "",
-                    "definition_json": "[]",
-                },
-                {
-                    "term": "먹다",
-                    "reading": "",
-                    "definition_json": "[]",
-                },
+                {"term": "食べる", "reading": "たべる", "definition_json": "[]"},
+                {"term": "go", "reading": "", "definition_json": "[]"},
+                {"term": "child", "reading": "", "definition_json": "[]"},
+                {"term": "먹다", "reading": "", "definition_json": "[]"},
             ],
         )
         self.repository.commit()
@@ -94,7 +77,7 @@ class DictionaryLookupDeinflectionIntegrationTest(unittest.TestCase):
     def tearDown(self):
         self.db.close()
 
-    def test_service_passes_language_candidates_to_repository(self):
+    def test_japanese_lookup(self):
         results = self.service.lookup("食べました", language="ja")
         self.assertTrue(results)
         self.assertEqual(results[0][0], "食べる")
@@ -114,7 +97,7 @@ class DictionaryLookupDeinflectionIntegrationTest(unittest.TestCase):
         self.assertTrue(results)
         self.assertEqual(results[0][0], "먹다")
 
-    def test_existing_lookup_call_defaults_to_japanese(self):
+    def test_existing_lookup_defaults_to_japanese(self):
         results = self.service.lookup("食べました")
         self.assertTrue(results)
         self.assertEqual(results[0][0], "食べる")
