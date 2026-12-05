@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlparse
 from aqt import mw
 from aqt.qt import (
     QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QPoint,
-    QPushButton, QRect, QTimer, QVBoxLayout, Qt,
+    QEvent, QPushButton, QRect, QTimer, QVBoxLayout, Qt,
 )
 from aqt.theme import theme_manager
 from aqt.webview import AnkiWebView
@@ -62,7 +62,10 @@ class ReviewerDictionaryPopup(QDialog):
     """Small, navigable dictionary popup anchored to a reviewer selection."""
 
     def __init__(self, parent=None):
-        flags = Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint
+        # Tool windows do not take Qt.Popup's application-wide mouse grab.
+        # That lets clicks outside the dictionary window reach Anki's reviewer
+        # (e.g. the answer/cloze click) normally.
+        flags = Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint
         super().__init__(parent or mw, flags)
 
         self.setObjectName("immersionkitconnect-reviewer-popup")
@@ -83,13 +86,14 @@ class ReviewerDictionaryPopup(QDialog):
         self._resize_edges = None
         self._resize_origin = None
         self._resize_geometry = None
-        self._resize_margin = 8
+        self._resize_margin = 10
         self.setMouseTracking(True)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
 
         root = QVBoxLayout(self)
         # Keep a small, empty border around the content so mouse events reach
         # this frameless window instead of the embedded WebView or header.
-        root.setContentsMargins(7, 7, 7, 7)
+        root.setContentsMargins(10, 10, 10, 10)
         root.setSpacing(0)
 
         self.setStyleSheet(
@@ -176,6 +180,14 @@ class ReviewerDictionaryPopup(QDialog):
             return Qt.CursorShape.SizeHorCursor
         return Qt.CursorShape.SizeVerCursor
 
+    def event(self, event):
+        # HoverMove is more reliable than mouseMoveEvent for the empty border
+        # around child widgets, particularly with a frameless Qt.Tool window.
+        if event.type() == QEvent.Type.HoverMove:
+            edges = self._resize_edges_at(event.position().toPoint())
+            self.setCursor(self._resize_cursor(edges))
+        return super().event(event)
+
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
             edges = self._resize_edges_at(event.position().toPoint())
@@ -183,7 +195,6 @@ class ReviewerDictionaryPopup(QDialog):
                 self._resize_edges = edges
                 self._resize_origin = event.globalPosition().toPoint()
                 self._resize_geometry = self.geometry()
-                self.grabMouse()
                 event.accept()
                 return
         super().mousePressEvent(event)
@@ -240,7 +251,6 @@ class ReviewerDictionaryPopup(QDialog):
             self._resize_edges = None
             self._resize_origin = None
             self._resize_geometry = None
-            self.releaseMouse()
             self.setCursor(Qt.CursorShape.ArrowCursor)
             event.accept()
             return
