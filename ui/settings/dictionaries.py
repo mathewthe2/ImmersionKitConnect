@@ -154,6 +154,7 @@ class DictionariesTab(QWidget):
 
         profile_folder = mw.pm.profileFolder()
         self.import_button.setEnabled(False)
+        self.remove_button.setEnabled(False)
 
         def import_in_background(_collection):
             db, service = create_dictionary_runtime(profile_folder)
@@ -173,6 +174,7 @@ class DictionariesTab(QWidget):
 
         def import_failed(error):
             self.import_button.setEnabled(True)
+            self._update_remove_button()
             from aqt.utils import showWarning
             showWarning("Dictionary import failed:\n\n{}".format(error))
 
