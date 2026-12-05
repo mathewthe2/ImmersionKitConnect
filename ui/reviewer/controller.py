@@ -1,7 +1,7 @@
 import os
 from urllib.parse import unquote
 
-from aqt import gui_hooks, mw
+from aqt import gui_hooks, mw\nfrom aqt.qt import QTimer
 from aqt.qt import QPoint, QTimer
 from aqt.reviewer import Reviewer
 
