@@ -3,7 +3,7 @@ import html
 from aqt import mw
 from aqt.qt import (
     QDialog, QFrame, QHBoxLayout, QLabel, QPoint,
-    QPushButton, QVBoxLayout, Qt,
+    QPushButton, QTimer, QVBoxLayout, Qt,
 )
 from aqt.theme import theme_manager
 from aqt.webview import AnkiWebView
@@ -117,14 +117,6 @@ class ReviewerDictionaryPopup(QDialog):
         link_script = """
         <script>
         (function () {
-            // Each lookup is loaded as a fresh document. Reset both scroll
-            // containers immediately after it finishes loading; do not animate.
-            window.addEventListener("load", function () {
-                document.documentElement.scrollTop = 0;
-                if (document.body) document.body.scrollTop = 0;
-                window.scrollTo(0, 0);
-            }, { once: true });
-
             if (window.__ikDictionaryLinksInstalled) return;
             window.__ikDictionaryLinksInstalled = true;
 
@@ -198,6 +190,11 @@ class ReviewerDictionaryPopup(QDialog):
                 + html.escape(str(exc)) + "</pre>"
             ))
 
+        # setHtml() loads asynchronously. Run the reset after the new document
+        # has had time to replace the previous one, then repeat after layout.
+        QTimer.singleShot(100, self._reset_scroll_position)
+        QTimer.singleShot(250, self._reset_scroll_position)
+
         self._update_navigation_buttons()
         self.adjustSize()
         self.resize(420, 320)
@@ -205,6 +202,22 @@ class ReviewerDictionaryPopup(QDialog):
             self._move_into_screen(self._last_position)
         self.show()
         self.raise_()
+
+    def _reset_scroll_position(self):
+        self.webview.eval("""
+            (() => {
+                const reset = () => {
+                    document.documentElement.scrollTop = 0;
+                    if (document.body) document.body.scrollTop = 0;
+                    window.scrollTo({ left: 0, top: 0, behavior: "instant" });
+                };
+                reset();
+                requestAnimationFrame(() => {
+                    reset();
+                    requestAnimationFrame(reset);
+                });
+            })();
+        """)
 
     def go_back(self):
         if self._history_index <= 0:
