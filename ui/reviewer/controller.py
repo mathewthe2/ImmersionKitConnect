@@ -19,20 +19,6 @@ def _reviewer_webview_will_set_content(web_content, context):
 
 
 def _handle_js_message(handled, message, context):
-    prefetch_prefix = "immersionkitconnect:popup-prefetch:"
-    if isinstance(message, str) and message.startswith(prefetch_prefix):
-        word = unquote(message[len(prefetch_prefix):]).strip()
-        if not word or len(word) > 80:
-            return (True, None)
-
-        def prefetch_linked_entry():
-            popup = get_reviewer_popup()
-            if popup.isVisible():
-                popup.prefetch(word)
-
-        QTimer.singleShot(0, prefetch_linked_entry)
-        return (True, None)
-
     popup_prefix = "immersionkitconnect:popup-lookup:"
     if isinstance(message, str) and message.startswith(popup_prefix):
         word = unquote(message[len(popup_prefix):]).strip()
