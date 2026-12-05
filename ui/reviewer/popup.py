@@ -11,6 +11,7 @@ from aqt.qt import (
     QVBoxLayout,
     Qt,
 )
+from aqt.theme import theme_manager
 from aqt.webview import AnkiWebView
 
 from ...dictionaries.rendering import render_lookup_results
@@ -21,10 +22,9 @@ class ReviewerDictionaryPopup(QDialog):
     """Small, non-modal dictionary popup anchored to a reviewer selection."""
 
     def __init__(self, parent=None):
-        flags = (
-            Qt.WindowType.Tool
-            | Qt.WindowType.FramelessWindowHint
-        )
+        # Qt.Popup automatically dismisses the window when the user clicks
+        # outside it, including when they click elsewhere in Anki.
+        flags = Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint
         super().__init__(parent or mw, flags)
 
         self.setObjectName("immersionkitconnect-reviewer-popup")
@@ -71,16 +71,58 @@ class ReviewerDictionaryPopup(QDialog):
         ))
 
     def _document(self, body):
+        if theme_manager.night_mode:
+            background = "#2b2b2b"
+            foreground = "#eeeeee"
+            muted = "#b8b8b8"
+            border = "#555555"
+            link = "#8ab4f8"
+            color_scheme = "dark"
+        else:
+            background = "#ffffff"
+            foreground = "#222222"
+            muted = "#666666"
+            border = "#dddddd"
+            link = "#145dbf"
+            color_scheme = "light"
+
+        # The renderer currently includes some fixed light-theme colors.
+        # These overrides come after its markup so they also win over those
+        # declarations in dark mode.
+        theme_css = (
+            "<style>"
+            "html,body{"
+            f"color-scheme:{color_scheme};"
+            f"color:{foreground};"
+            f"background:{background};"
+            "}"
+            "body{font-family:sans-serif;line-height:1.5;"
+            "padding:8px 12px;margin:0;}"
+            ".ik-dictionary,.ik-dictionary *{"
+            f"color:{foreground} !important;"
+            "}"
+            ".ik-reading,.ik-source{"
+            f"color:{muted} !important;"
+            "}"
+            ".ik-entry{"
+            f"border-color:{border} !important;"
+            "}"
+            ".ik-definition + .ik-definition{"
+            f"border-color:{border} !important;"
+            "}"
+            ".ik-dictionary a{"
+            f"color:{link} !important;"
+            "}"
+            "</style>"
+        )
+
         return (
             "<!doctype html><html lang='ja'><head>"
             "<meta charset='utf-8'>"
             "<meta name='viewport' content='width=device-width, initial-scale=1'>"
-            "<style>"
-            "body{font-family:sans-serif;line-height:1.5;padding:8px 12px;"
-            "color:var(--text);background:var(--canvas);margin:0;}"
-            ".ik-entry{padding:8px 2px;margin-bottom:8px;}"
-            "</style></head><body>"
+            "</head><body>"
             + body
+            + theme_css
             + "</body></html>"
         )
 
