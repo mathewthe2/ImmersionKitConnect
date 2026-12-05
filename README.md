@@ -1,19 +1,43 @@
-# ImmersionKitConnect
+# ImmersionKit Connect
 
+An Anki add-on for Japanese immersion workflows and dictionary lookup.
 
-## Dev
+## Development
 
-Anki debug console (shift-cmd-:)
+Reload the add-on from Anki's debug console:
 
 ```python
 import immersionkitconnect.dev as dev
 dev.reload_addon()
 ```
 
-cmd+return to refresh
+Then press Cmd+Return to refresh.
 
+## Dictionary lookup
 
-## test
+Use **Immersion Kit → Look up word** to search dictionaries installed through
+**IK Connect Settings → Dictionaries**.
 
+Dictionary data is stored per Anki profile:
 
-python -m immersionkitconnect.tests.test_dictionary "/Users/mathew/downloads/JMdict_english.zip"
+```text
+<Anki profile>/immersionkitconnect/
+    dictionaries.sqlite3
+    media/
+```
+
+Dictionary ZIP imports run in an Anki background operation. Re-importing the
+same archive path reuses the existing installed source instead of inserting a
+second copy. If the archive contents change, remove the existing source before
+importing it again.
+
+## Tests
+
+Run tests from the add-ons directory:
+
+```bash
+python -m immersionkitconnect.tests.test_database_paths
+python -m immersionkitconnect.tests.test_dictionary_preview /path/to/dictionary.zip 彼女
+python -m immersionkitconnect.tests.test_entry_rendering
+python -m immersionkitconnect.tests.test_dictionary_resources
+```

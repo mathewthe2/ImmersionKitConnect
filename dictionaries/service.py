@@ -1,16 +1,26 @@
-class DictionaryService:
+import os
 
+
+class DictionaryService:
     def __init__(self, repository, importer):
         self.repository = repository
         self.importer = importer
 
     def import_zip(self, path):
-        title = self.importer.get_dictionary_title(path)
+        path = os.path.abspath(os.path.expanduser(path))
 
-        source_id = self.repository.create_source(
-            title,
-            path,
-        )
+        existing = self.repository.get_source_by_path(path)
+        if existing:
+            source_id, title, existing_path, enabled = existing
+            return {
+                "source_id": source_id,
+                "title": title,
+                "count": self.repository.get_source_entry_count(source_id),
+                "already_installed": True,
+            }
+
+        title = self.importer.get_dictionary_title(path)
+        source_id = self.repository.create_source(title, path)
 
         count = 0
         batch = []
@@ -34,6 +44,7 @@ class DictionaryService:
                 "source_id": source_id,
                 "title": title,
                 "count": count,
+                "already_installed": False,
             }
 
         except Exception:
@@ -42,10 +53,7 @@ class DictionaryService:
             raise
 
     def _save_batch(self, source_id, batch):
-        self.repository.insert_entries(
-            source_id,
-            batch,
-        )
+        self.repository.insert_entries(source_id, batch)
 
     def lookup(self, word):
         return self.repository.lookup(word)

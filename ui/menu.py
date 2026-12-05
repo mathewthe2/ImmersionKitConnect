@@ -1,6 +1,7 @@
 from aqt import mw
 from aqt.qt import QAction, QMenu
 
+from .lookup import open_lookup
 from .settings import open_settings
 
 
@@ -18,11 +19,13 @@ def init_menu():
 
     menu = QMenu("Immersion Kit", mw)
 
-    action = QAction("IK Connect Settings", mw)
-    action.triggered.connect(open_settings)
+    lookup_action = QAction("Look up word", mw)
+    lookup_action.triggered.connect(open_lookup)
+    menu.addAction(lookup_action)
 
-    menu.addAction(action)
+    settings_action = QAction("IK Connect Settings", mw)
+    settings_action.triggered.connect(open_settings)
+    menu.addAction(settings_action)
 
     mw.form.menubar.addMenu(menu)
-
     mw._immersionkitconnect_menu = menu
