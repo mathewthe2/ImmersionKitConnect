@@ -14,6 +14,7 @@ from aqt.webview import AnkiWebView
 from ...dictionaries.rendering import render_lookup_results
 from ...dictionaries.runtime import get_dictionary_service
 from ...language.deinflect import DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES
+from ..settings.preferences import get_show_dictionary_names
 
 
 class _DictionaryLinkParser(HTMLParser):
@@ -289,6 +290,7 @@ class ReviewerDictionaryPopup(QDialog):
                     results,
                     kanji_results=kanji_results,
                     pitch_results=pitch_results,
+                    show_dictionary_names=get_show_dictionary_names(),
                 )
             return (
                 "<p>No dictionary entries found for <strong>"
