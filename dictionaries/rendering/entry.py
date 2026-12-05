@@ -6,7 +6,7 @@ from .structured_content import StructuredContentRenderer
 
 ENTRY_CSS = """
 .ik-dictionary { font-family: sans-serif; line-height: 1.6; color: #222; }
-.ik-entry, .ik-kanji-entry {
+.ik-entry, .ik-kanji-entry, .ik-pitch-entry {
     padding: 12px; margin-bottom: 16px; border-bottom: 1px solid #ddd;
 }
 .ik-entry-header, .ik-kanji-header { margin-bottom: 10px; }
@@ -24,6 +24,17 @@ ENTRY_CSS = """
 .ik-kanji-tag { display: inline-block; margin: 2px 5px 2px 0; padding: 1px 6px;
     border: 1px solid #bbb; border-radius: 4px; font-size: 0.85em; }
 .ik-kanji-tag-notes { color: #777; margin-left: 4px; }
+.ik-pitch-heading { font-weight: 600; margin: 8px 0 4px; }
+.ik-pitch-variant { margin: 7px 0; }
+.ik-pitch-mora { display: inline-block; min-width: 1.25em; text-align: center;
+    padding: 2px 3px; margin-right: 2px; border-bottom: 2px solid; }
+.ik-pitch-high { border-color: #d97706; }
+.ik-pitch-low { border-color: #2563eb; }
+.ik-pitch-notation { font-size: .85em; margin-left: 6px; color: #777; }
+.ik-pitch-tags { margin-left: 6px; font-size: .85em; }
+.ik-pitch-tag { display: inline-block; border: 1px solid #bbb; border-radius: 4px;
+    padding: 0 5px; margin: 1px 3px 1px 0; }
+.ik-pitch-meta { font-size: .8em; color: #777; margin-left: 6px; }
 """
 
 
@@ -54,6 +65,92 @@ class DictionaryEntryRenderer:
         </article>
         """
 
+    @staticmethod
+    def _split_mora(reading):
+        small_kana = set("ゃゅょぁぃぅぇぉゎゕゖャュョァィゥェォヮヵヶ")
+        morae = []
+        for char in str(reading or ""):
+            if char in small_kana and morae:
+                morae[-1] += char
+            else:
+                morae.append(char)
+        return morae
+
+    def _pitch_pattern(self, reading, position):
+        if isinstance(position, str):
+            return list(position)
+        morae = self._split_mora(reading)
+        if not morae:
+            return []
+        if position == 0:
+            return ["L"] + ["H"] * (len(morae) - 1)
+        return [
+            "H" if (index == 0 and position == 1)
+            or (0 < index < position)
+            else "L"
+            for index in range(len(morae))
+        ]
+
+    def render_pitch_entry(self, entry):
+        term = html.escape(str(entry.get("term") or ""))
+        reading = html.escape(str(entry.get("reading") or ""))
+        source = html.escape(str(entry.get("source") or ""))
+        metadata = entry.get("tag_metadata") or {}
+        variants = []
+        for pitch in entry.get("pitches", []):
+            position = pitch.get("position")
+            pattern = self._pitch_pattern(entry.get("reading"), position)
+            morae = self._split_mora(entry.get("reading"))
+            if isinstance(position, str):
+                morae = morae[:len(pattern)]
+            graph = "".join(
+                '<span class="ik-pitch-mora ik-pitch-{}">{}</span>'.format(
+                    "high" if level == "H" else "low",
+                    html.escape(morae[index] if index < len(morae) else level),
+                )
+                for index, level in enumerate(pattern)
+            )
+            notation = (
+                "[{}]".format(position)
+                if isinstance(position, int)
+                else html.escape(str(position))
+            )
+            if isinstance(position, int) and position == 0:
+                notation += " 平板"
+            tag_html = "".join(
+                '<span class="ik-pitch-tag">{}</span>'.format(
+                    html.escape(
+                        metadata.get(name, {}).get("notes")
+                        or metadata.get(name, {}).get("name")
+                        or name
+                    )
+                )
+                for name in pitch.get("tags", [])
+            )
+            meta_parts = []
+            if pitch.get("nasal") is not None:
+                meta_parts.append("鼻音: {}".format(pitch["nasal"]))
+            if pitch.get("devoice") is not None:
+                meta_parts.append("無声化: {}".format(pitch["devoice"]))
+            meta_html = (
+                '<span class="ik-pitch-meta">{}</span>'.format(
+                    html.escape(" / ".join(meta_parts))
+                ) if meta_parts else ""
+            )
+            variants.append(
+                '<div class="ik-pitch-variant"><span class="ik-pitch-graph">'
+                + graph + '</span><span class="ik-pitch-notation">'
+                + html.escape(notation) + '</span>'
+                + ('<span class="ik-pitch-tags">' + tag_html + '</span>' if tag_html else "")
+                + meta_html + '</div>'
+            )
+        return (
+            '<article class="ik-pitch-entry"><div class="ik-pitch-heading">'
+            + term + ' <span class="ik-reading">' + reading + '</span>'
+            + '</div><div class="ik-source">' + source + '</div>'
+            + "".join(variants) + '</article>'
+        )
+
     def render_kanji_entry(self, entry):
         character = html.escape(str(entry.get("character") or ""))
         source = html.escape(str(entry.get("source") or ""))
@@ -63,10 +160,8 @@ class DictionaryEntryRenderer:
             '<div class="ik-kanji-readings"><span class="ik-kanji-label">音読み</span>'
             + html.escape(onyomi)
             + '<br><span class="ik-kanji-label">訓読み</span>'
-            + html.escape(kunyomi)
-            + "</div>"
+            + html.escape(kunyomi) + "</div>"
         )
-
         metadata = {
             item.get("name"): item
             for item in entry.get("tag_metadata", [])
@@ -83,21 +178,16 @@ class DictionaryEntryRenderer:
             )
             tag_parts.append(
                 '<span class="ik-kanji-tag">' + safe_name
-                + (
-                    '<span class="ik-kanji-tag-notes">' + detail + "</span>"
-                    if detail else ""
-                )
+                + ('<span class="ik-kanji-tag-notes">' + detail + "</span>" if detail else "")
                 + "</span>"
             )
         tags_html = (
             '<div class="ik-kanji-tags">' + "".join(tag_parts) + "</div>"
             if tag_parts else ""
         )
-
         meanings_html = "".join(
             '<div class="ik-kanji-meaning">'
-            + self.content_renderer.render(meaning)
-            + "</div>"
+            + self.content_renderer.render(meaning) + "</div>"
             for meaning in entry.get("meanings", [])
         )
         return f"""
@@ -112,15 +202,16 @@ class DictionaryEntryRenderer:
         </article>
         """
 
-    def render_lookup_results(self, results, kanji_results=None):
+    def render_lookup_results(self, results, kanji_results=None, pitch_results=None):
         grouped = OrderedDict()
         for term, reading, definition, source in results or []:
-            key = (term, reading, source)
-            grouped.setdefault(key, []).append(definition)
-
+            grouped.setdefault((term, reading, source), []).append(definition)
         entries_html = "".join(
             self.render_entry(term, reading, source, definitions)
             for (term, reading, source), definitions in grouped.items()
+        )
+        pitch_html = "".join(
+            self.render_pitch_entry(entry) for entry in (pitch_results or [])
         )
         kanji_html = "".join(
             self.render_kanji_entry(entry) for entry in (kanji_results or [])
@@ -128,11 +219,15 @@ class DictionaryEntryRenderer:
         return (
             "<style>" + ENTRY_CSS + "</style>"
             '<div class="ik-dictionary">'
-            + entries_html + kanji_html
+            + entries_html + pitch_html + kanji_html
             + "</div>"
         )
 
 
-def render_lookup_results(results, resource_resolver=None, kanji_results=None):
+def render_lookup_results(
+    results, resource_resolver=None, kanji_results=None, pitch_results=None
+):
     renderer = DictionaryEntryRenderer(resource_resolver=resource_resolver)
-    return renderer.render_lookup_results(results, kanji_results=kanji_results)
+    return renderer.render_lookup_results(
+        results, kanji_results=kanji_results, pitch_results=pitch_results
+    )
