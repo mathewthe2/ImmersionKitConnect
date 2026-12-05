@@ -107,7 +107,7 @@ class ReviewerDictionaryPopup(QDialog):
             "}"
             "body{font-family:sans-serif;line-height:1.5;padding:8px 12px;margin:0;}"
             + animation_css
-            ".ik-dictionary,.ik-dictionary *{"
+            + ".ik-dictionary,.ik-dictionary *{"
             f"color:{foreground} !important;"
             "}"
             ".ik-reading,.ik-source{"
