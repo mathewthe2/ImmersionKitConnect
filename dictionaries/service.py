@@ -108,6 +108,10 @@ class DictionaryService:
     def get_installed(self):
         return self.repository.get_all()
 
+    def remove_dictionary(self, source_id):
+        """Uninstall a dictionary and all its indexed data."""
+        return self.repository.delete_source(source_id)
+
 
 def json_load(value):
     import json
