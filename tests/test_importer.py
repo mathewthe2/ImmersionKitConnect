@@ -215,5 +215,39 @@ class DictionaryBankDatabaseTest(unittest.TestCase):
         self.assertEqual(self.repository.get_all(), [])
 
 
+    def test_remove_dictionary_deletes_all_bank_records(self):
+        path = self._archive("removable.zip", {
+            "term_bank_1.json": [
+                ["日本", "にほん", [], [], 0, ["Japan"]],
+            ],
+            "kanji_bank_1.json": [
+                ["日", ["ニチ"], ["ひ"], ["grade:1"], ["day"], {}],
+            ],
+            "tag_bank_1.json": [
+                ["grade:1", "index", 1, "First grade", 0],
+            ],
+        })
+        imported = self.service.import_zip(path)
+        source_id = imported["source_id"]
+
+        self.assertEqual(len(self.service.lookup("日本")), 1)
+        self.assertEqual(len(self.service.lookup_kanji("日")), 1)
+        self.assertEqual(len(self.service.lookup_tags(["grade:1"])), 1)
+
+        self.assertTrue(self.service.remove_dictionary(source_id))
+        self.assertFalse(self.service.remove_dictionary(source_id))
+        self.assertEqual(self.repository.get_all(), [])
+        self.assertEqual(self.service.lookup("日本"), [])
+        self.assertEqual(self.service.lookup_kanji("日"), [])
+        self.assertEqual(self.service.lookup_tags(["grade:1"]), [])
+
+        for table in ("term", "kanji", "tag"):
+            count = self.db.execute(
+                "SELECT COUNT(*) FROM {} WHERE source_id = ?".format(table),
+                (source_id,),
+            ).fetchone()[0]
+            self.assertEqual(count, 0, table)
+
+
 if __name__ == "__main__":
     unittest.main()
