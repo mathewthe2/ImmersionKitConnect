@@ -189,13 +189,14 @@ class DictionaryRepository:
             return []
         placeholders = ", ".join("?" for _ in values)
         query = """
-            SELECT name, category, sort_order, notes, score, source_id
-            FROM tag
-            WHERE name IN ({})
+            SELECT t.name, t.category, t.sort_order, t.notes, t.score, t.source_id
+            FROM tag t
+            JOIN source s ON s.id = t.source_id
+            WHERE t.name IN ({}) AND s.enabled = 1
         """.format(placeholders)
         params = list(values)
         if source_id is not None:
-            query += " AND source_id = ?"
+            query += " AND t.source_id = ?"
             params.append(source_id)
-        query += " ORDER BY category, sort_order, name"
+        query += " ORDER BY t.category, t.sort_order, t.name"
         return self.db.execute(query, params).fetchall()
