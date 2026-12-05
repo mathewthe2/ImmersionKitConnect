@@ -6,7 +6,7 @@ from .structured_content import StructuredContentRenderer
 
 ENTRY_CSS = """
 .ik-dictionary { font-family: sans-serif; line-height: 1.6; color: #222; }
-.ik-entry, .ik-kanji-entry, .ik-pitch-entry {
+.ik-entry, .ik-kanji-entry {
     padding: 12px; margin-bottom: 16px; border-bottom: 1px solid #ddd;
 }
 .ik-entry-header, .ik-kanji-header { margin-bottom: 10px; }
@@ -24,7 +24,8 @@ ENTRY_CSS = """
 .ik-kanji-tag { display: inline-block; margin: 2px 5px 2px 0; padding: 1px 6px;
     border: 1px solid #bbb; border-radius: 4px; font-size: 0.85em; }
 .ik-kanji-tag-notes { color: #777; margin-left: 4px; }
-.ik-pitch-heading { font-weight: 600; margin: 8px 0 4px; }
+.ik-pitch-block { margin: 4px 0 8px; }
+.ik-pitch-source { color: #888; font-size: .75em; margin-bottom: 2px; }
 .ik-pitch-variants { display: flex; flex-direction: row; flex-wrap: nowrap;
     align-items: flex-start; gap: 14px; max-width: 100%; overflow-x: auto;
     overflow-y: hidden; padding: 3px 2px 8px; scrollbar-width: thin; }
@@ -49,10 +50,11 @@ class DictionaryEntryRenderer:
             resource_resolver=resource_resolver
         )
 
-    def render_entry(self, term, reading, source, definitions):
+    def render_entry(self, term, reading, source, definitions, pitch_entries=None):
         term_html = html.escape(str(term or ""))
         reading_html = html.escape(str(reading or ""))
         source_html = html.escape(str(source or ""))
+        pitch_html = self.render_pitch_block(pitch_entries or [])
         definition_html = "".join(
             '<div class="ik-definition">'
             + self.content_renderer.render(definition)
@@ -66,6 +68,7 @@ class DictionaryEntryRenderer:
                 <span class="ik-reading">{reading_html}</span>
                 <div class="ik-source">{source_html}</div>
             </header>
+            {pitch_html}
             <div class="ik-definitions">{definition_html}</div>
         </article>
         """
@@ -150,55 +153,57 @@ class DictionaryEntryRenderer:
                 )
         return "".join(parts) + "</svg>"
 
-    def render_pitch_entry(self, entry):
-        term = html.escape(str(entry.get("term") or ""))
-        raw_reading = str(entry.get("reading") or "")
-        reading = html.escape(raw_reading)
-        source = html.escape(str(entry.get("source") or ""))
-        metadata = entry.get("tag_metadata") or {}
-        variants = []
-        for pitch in entry.get("pitches", []):
-            if not isinstance(pitch, dict):
-                continue
-            position = pitch.get("position")
-            graph = self._render_pitch_graph(raw_reading, position)
-            if not graph:
-                continue
-
-            tag_html = "".join(
-                '<span class="ik-pitch-tag">{}</span>'.format(
-                    html.escape(
-                        metadata.get(name, {}).get("notes")
-                        or metadata.get(name, {}).get("name")
-                        or name
-                    )
+    def render_pitch_block(self, entries):
+        parts = []
+        for entry in entries:
+            metadata = entry.get("tag_metadata") or {}
+            variants = []
+            for pitch in entry.get("pitches", []):
+                if not isinstance(pitch, dict):
+                    continue
+                graph = self._render_pitch_graph(
+                    str(entry.get("reading") or ""), pitch.get("position")
                 )
-                for name in pitch.get("tags", [])
-                if isinstance(name, str)
-            )
-            meta_parts = []
-            if pitch.get("nasal") is not None:
-                meta_parts.append("鼻音: {}".format(pitch["nasal"]))
-            if pitch.get("devoice") is not None:
-                meta_parts.append("無声化: {}".format(pitch["devoice"]))
-            meta_html = (
-                '<span class="ik-pitch-meta">{}</span>'.format(
-                    html.escape(" / ".join(meta_parts))
-                ) if meta_parts else ""
-            )
-            variants.append(
-                '<div class="ik-pitch-variant"><span class="ik-pitch-graph">'
-                + graph + '</span>'
-                + ('<span class="ik-pitch-tags">' + tag_html + '</span>' if tag_html else "")
-                + meta_html + '</div>'
-            )
-        return (
-            '<article class="ik-pitch-entry"><div class="ik-pitch-heading">'
-            + term + ' <span class="ik-reading">' + reading + '</span>'
-            + '</div><div class="ik-source">' + source + '</div>'
-            + ('<div class="ik-pitch-variants">' + "".join(variants) + '</div>' if variants else "")
-            + '</article>'
-        )
+                if not graph:
+                    continue
+
+                tag_html = "".join(
+                    '<span class="ik-pitch-tag">{}</span>'.format(
+                        html.escape(
+                            metadata.get(name, {}).get("notes")
+                            or metadata.get(name, {}).get("name")
+                            or name
+                        )
+                    )
+                    for name in pitch.get("tags", [])
+                    if isinstance(name, str)
+                )
+                meta_parts = []
+                if pitch.get("nasal") is not None:
+                    meta_parts.append("鼻音: {}".format(pitch["nasal"]))
+                if pitch.get("devoice") is not None:
+                    meta_parts.append("無声化: {}".format(pitch["devoice"]))
+                meta_html = (
+                    '<span class="ik-pitch-meta">{}</span>'.format(
+                        html.escape(" / ".join(meta_parts))
+                    ) if meta_parts else ""
+                )
+                variants.append(
+                    '<div class="ik-pitch-variant"><span class="ik-pitch-graph">'
+                    + graph + '</span>'
+                    + ('<span class="ik-pitch-tags">' + tag_html + '</span>' if tag_html else "")
+                    + meta_html + '</div>'
+                )
+
+            if variants:
+                source = html.escape(str(entry.get("source") or ""))
+                parts.append(
+                    '<div class="ik-pitch-block">'
+                    + ('<div class="ik-pitch-source">{}</div>'.format(source) if source else "")
+                    + '<div class="ik-pitch-variants">' + "".join(variants) + '</div>'
+                    + '</div>'
+                )
+        return "".join(parts)
 
     def render_kanji_entry(self, entry):
         character = html.escape(str(entry.get("character") or ""))
@@ -255,12 +260,18 @@ class DictionaryEntryRenderer:
         grouped = OrderedDict()
         for term, reading, definition, source in results or []:
             grouped.setdefault((term, reading, source), []).append(definition)
+
+        pitches_by_term_reading = {}
+        for pitch_entry in pitch_results or []:
+            key = (pitch_entry.get("term"), pitch_entry.get("reading"))
+            pitches_by_term_reading.setdefault(key, []).append(pitch_entry)
+
         entries_html = "".join(
-            self.render_entry(term, reading, source, definitions)
+            self.render_entry(
+                term, reading, source, definitions,
+                pitch_entries=pitches_by_term_reading.get((term, reading), []),
+            )
             for (term, reading, source), definitions in grouped.items()
-        )
-        pitch_html = "".join(
-            self.render_pitch_entry(entry) for entry in (pitch_results or [])
         )
         kanji_html = "".join(
             self.render_kanji_entry(entry) for entry in (kanji_results or [])
@@ -268,7 +279,7 @@ class DictionaryEntryRenderer:
         return (
             "<style>" + ENTRY_CSS + "</style>"
             '<div class="ik-dictionary">'
-            + entries_html + pitch_html + kanji_html
+            + entries_html + kanji_html
             + "</div>"
         )
 
