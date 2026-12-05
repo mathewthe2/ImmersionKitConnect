@@ -128,7 +128,7 @@ class ReviewerDictionaryPopup(QDialog):
         ))
         self._update_navigation_buttons()
 
-    def _document(self, body, animate=False):
+    def _document(self, body):
         if theme_manager.night_mode:
             background, foreground = "#2b2b2b", "#eeeeee"
             muted, border, link, color_scheme = (
@@ -140,22 +140,17 @@ class ReviewerDictionaryPopup(QDialog):
                 "#666666", "#dddddd", "#145dbf", "light"
             )
 
-        animation_css = (
-            "@keyframes ik-popup-fade-in{from{opacity:0;}to{opacity:1;}}"
-            "body{animation:ik-popup-fade-in 80ms ease-out both;}"
-            "@media(prefers-reduced-motion:reduce){body{animation:none;}}"
-            if animate else ""
-        )
-
         theme_css = (
             "<style>"
             "html,body{"
             f"color-scheme:{color_scheme};color:{foreground};"
             f"background:{background};"
             "scroll-behavior:auto !important;"
+            "overflow-y:scroll !important;"
+            "scrollbar-gutter:stable;"
+            "overflow-x:hidden;"
             "}"
             "body{font-family:sans-serif;line-height:1.5;padding:8px 12px;margin:0;}"
-            + animation_css
             + ".ik-dictionary,.ik-dictionary *{"
             f"color:{foreground} !important;"
             "}"
@@ -218,7 +213,7 @@ class ReviewerDictionaryPopup(QDialog):
             + "</head><body>" + body + "</body></html>"
         )
 
-    def lookup(self, word, global_position=None, add_history=True, animate=False):
+    def lookup(self, word, global_position=None, add_history=True):
         word = str(word or "").strip()
         if not word:
             return
@@ -241,7 +236,7 @@ class ReviewerDictionaryPopup(QDialog):
             body = self._render_lookup_body(word)
             self._cache_content(word, body)
 
-        self.webview.setHtml(self._document(body, animate=animate))
+        self.webview.setHtml(self._document(body))
         self._schedule_link_prefetch(body, word)
 
         # setHtml() loads asynchronously. Run the reset after the new document
@@ -348,7 +343,6 @@ class ReviewerDictionaryPopup(QDialog):
             self._history[self._history_index],
             global_position=self._last_position,
             add_history=False,
-            animate=True,
         )
 
     def _update_navigation_buttons(self):
