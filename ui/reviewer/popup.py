@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlparse
 from aqt import mw
 from aqt.qt import (
     QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QPoint,
-    QPushButton, QTimer, QVBoxLayout, Qt,
+    QPushButton, QRect, QTimer, QVBoxLayout, Qt,
 )
 from aqt.theme import theme_manager
 from aqt.webview import AnkiWebView
@@ -80,9 +80,16 @@ class ReviewerDictionaryPopup(QDialog):
         self._content_cache_limit = 64
         self._prefetch_generation = 0
         self._prefetch_queue = []
+        self._resize_edges = None
+        self._resize_origin = None
+        self._resize_geometry = None
+        self._resize_margin = 8
+        self.setMouseTracking(True)
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(1, 1, 1, 1)
+        # Keep a small, empty border around the content so mouse events reach
+        # this frameless window instead of the embedded WebView or header.
+        root.setContentsMargins(7, 7, 7, 7)
         root.setSpacing(0)
 
         self.setStyleSheet(
@@ -139,6 +146,110 @@ class ReviewerDictionaryPopup(QDialog):
             "<p>Select a word in a review card to look it up.</p>"
         ))
         self._update_navigation_buttons()
+
+    def _resize_edges_at(self, position):
+        """Return the active resize edges for a point in popup coordinates."""
+        x = position.x()
+        y = position.y()
+        margin = self._resize_margin
+
+        left = x <= margin
+        right = x >= self.width() - margin
+        top = y <= margin
+        bottom = y >= self.height() - margin
+
+        if not (left or right or top or bottom):
+            return None
+        return left, right, top, bottom
+
+    @staticmethod
+    def _resize_cursor(edges):
+        if edges is None:
+            return Qt.CursorShape.ArrowCursor
+
+        left, right, top, bottom = edges
+        if (left and top) or (right and bottom):
+            return Qt.CursorShape.SizeFDiagCursor
+        if (right and top) or (left and bottom):
+            return Qt.CursorShape.SizeBDiagCursor
+        if left or right:
+            return Qt.CursorShape.SizeHorCursor
+        return Qt.CursorShape.SizeVerCursor
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            edges = self._resize_edges_at(event.position().toPoint())
+            if edges is not None:
+                self._resize_edges = edges
+                self._resize_origin = event.globalPosition().toPoint()
+                self._resize_geometry = self.geometry()
+                self.grabMouse()
+                event.accept()
+                return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if self._resize_edges is None:
+            edges = self._resize_edges_at(event.position().toPoint())
+            self.setCursor(self._resize_cursor(edges))
+            super().mouseMoveEvent(event)
+            return
+
+        delta = event.globalPosition().toPoint() - self._resize_origin
+        left, right, top, bottom = self._resize_edges
+        geometry = QRect(self._resize_geometry)
+
+        if left:
+            geometry.setLeft(
+                min(
+                    self._resize_geometry.left() + delta.x(),
+                    self._resize_geometry.right() - self.minimumWidth() + 1,
+                )
+            )
+        elif right:
+            geometry.setRight(
+                max(
+                    self._resize_geometry.right() + delta.x(),
+                    self._resize_geometry.left() + self.minimumWidth() - 1,
+                )
+            )
+
+        if top:
+            geometry.setTop(
+                min(
+                    self._resize_geometry.top() + delta.y(),
+                    self._resize_geometry.bottom() - self.minimumHeight() + 1,
+                )
+            )
+        elif bottom:
+            geometry.setBottom(
+                max(
+                    self._resize_geometry.bottom() + delta.y(),
+                    self._resize_geometry.top() + self.minimumHeight() - 1,
+                )
+            )
+
+        self.setGeometry(geometry)
+        event.accept()
+
+    def mouseReleaseEvent(self, event):
+        if (
+            event.button() == Qt.MouseButton.LeftButton
+            and self._resize_edges is not None
+        ):
+            self._resize_edges = None
+            self._resize_origin = None
+            self._resize_geometry = None
+            self.releaseMouse()
+            self.setCursor(Qt.CursorShape.ArrowCursor)
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def leaveEvent(self, event):
+        if self._resize_edges is None:
+            self.unsetCursor()
+        super().leaveEvent(event)
 
     def _on_language_changed(self, *_):
         if self._current_word:
@@ -271,8 +382,7 @@ class ReviewerDictionaryPopup(QDialog):
         QTimer.singleShot(250, self._reset_scroll_position)
 
         self._update_navigation_buttons()
-        self.adjustSize()
-        self.resize(500, 320)
+        # Keep the user's chosen popup dimensions between dictionary lookups.
         if self._last_position is not None:
             self._move_into_screen(self._last_position)
         self.show()
