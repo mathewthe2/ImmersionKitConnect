@@ -1,4 +1,5 @@
 from aqt import mw
+from aqt.operations import QueryOp
 from aqt.qt import (
     QWidget,
     QVBoxLayout,
@@ -9,64 +10,54 @@ from aqt.qt import (
     QTableWidgetItem,
     QFileDialog,
 )
+from aqt.utils import tooltip
+
+from ...dictionaries.runtime import create_dictionary_runtime
 
 
 class DictionariesTab(QWidget):
-
     def __init__(self, service, parent=None):
         super().__init__(parent)
 
         self.service = service
 
         layout = QVBoxLayout(self)
-
-        # Header
         layout.addWidget(QLabel("Installed Dictionaries"))
 
-        # Installed dictionaries
         self.table = QTableWidget(0, 3)
         self.table.setHorizontalHeaderLabels([
             "Dictionary",
-            "Language",
+            "Archive path",
             "Status",
         ])
-
+        self.table.horizontalHeader().setStretchLastSection(True)
         layout.addWidget(self.table)
 
-        # Actions
         buttons = QHBoxLayout()
 
-        import_button = QPushButton("Import ZIP")
-        manage_button = QPushButton("Manage Dictionaries")
+        self.import_button = QPushButton("Import ZIP")
         refresh_button = QPushButton("Refresh")
 
-        buttons.addWidget(import_button)
-        buttons.addWidget(manage_button)
+        buttons.addWidget(self.import_button)
         buttons.addWidget(refresh_button)
-
         layout.addLayout(buttons)
 
-        import_button.clicked.connect(self.import_dictionary)
+        self.import_button.clicked.connect(self.import_dictionary)
         refresh_button.clicked.connect(self.refresh)
 
         self.refresh()
 
     def refresh(self):
         dictionaries = self.service.get_installed()
-
         self.table.setRowCount(len(dictionaries))
 
-        for row, dictionary in enumerate(dictionaries):
+        for row, (source_id, title, path, enabled) in enumerate(dictionaries):
+            self.table.setItem(row, 0, QTableWidgetItem(str(title)))
+            self.table.setItem(row, 1, QTableWidgetItem(str(path)))
             self.table.setItem(
-                row, 0, QTableWidgetItem(dictionary.title)
-            )
-            self.table.setItem(
-                row, 1, QTableWidgetItem(getattr(dictionary, "language", ""))
-            )
-            self.table.setItem(
-                row, 2, QTableWidgetItem(
-                    "Enabled" if dictionary.enabled else "Disabled"
-                )
+                row,
+                2,
+                QTableWidgetItem("Enabled" if enabled else "Disabled"),
             )
 
     def import_dictionary(self):
@@ -80,5 +71,37 @@ class DictionariesTab(QWidget):
         if not path:
             return
 
-        self.service.import_dictionary(path)
-        self.refresh()
+        profile_folder = mw.pm.profileFolder()
+        self.import_button.setEnabled(False)
+
+        def import_in_background(_collection):
+            db, service = create_dictionary_runtime(profile_folder)
+            try:
+                return service.import_zip(path)
+            finally:
+                db.close()
+
+        def import_finished(result):
+            self.import_button.setEnabled(True)
+            self.refresh()
+            tooltip(
+                f"Imported {result['title']}: "
+                f"{result['count']:,} definitions"
+            )
+
+        def import_failed(error):
+            self.import_button.setEnabled(True)
+            from aqt.utils import showWarning
+            showWarning(f"Dictionary import failed:\n\n{error}")
+
+        (
+            QueryOp(
+                parent=self,
+                op=import_in_background,
+                success=import_finished,
+            )
+            .without_collection()
+            .with_progress("Importing dictionary...")
+            .failure(import_failed)
+            .run_in_background()
+        )
