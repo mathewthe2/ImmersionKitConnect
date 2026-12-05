@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlparse
 from aqt import mw
 from aqt.qt import (
     QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QPoint,
-    QPushButton, QTimer, QVBoxLayout, Qt,
+    QApplication, QEvent, QPushButton, QTimer, QVBoxLayout, QWidget, Qt,
 )
 from aqt.theme import theme_manager
 from aqt.webview import AnkiWebView
@@ -58,11 +58,32 @@ class _DictionaryLinkParser(HTMLParser):
             self.words.append(word)
 
 
+class _ResizeHandle(QWidget):
+    """Small native resize target placed over one edge or corner."""
+
+    def __init__(self, parent, edges, cursor):
+        super().__init__(parent)
+        self.edges = edges
+        self.setCursor(cursor)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
+        self.setStyleSheet("background: transparent;")
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            if self.parentWidget()._start_system_resize(self.edges):
+                event.accept()
+                return
+        super().mousePressEvent(event)
+
+
 class ReviewerDictionaryPopup(QDialog):
     """Small, navigable dictionary popup anchored to a reviewer selection."""
 
     def __init__(self, parent=None):
-        flags = Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint
+        # Tool windows do not take Qt.Popup's application-wide mouse grab.
+        # That lets clicks outside the dictionary window reach Anki's reviewer
+        # (e.g. the answer/cloze click) normally.
+        flags = Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint
         super().__init__(parent or mw, flags)
 
         self.setObjectName("immersionkitconnect-reviewer-popup")
@@ -82,7 +103,9 @@ class ReviewerDictionaryPopup(QDialog):
         self._prefetch_queue = []
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(1, 1, 1, 1)
+        # Keep a small, empty border around the content so mouse events reach
+        # this frameless window instead of the embedded WebView or header.
+        root.setContentsMargins(8, 8, 8, 8)
         root.setSpacing(0)
 
         self.setStyleSheet(
@@ -139,6 +162,93 @@ class ReviewerDictionaryPopup(QDialog):
             "<p>Select a word in a review card to look it up.</p>"
         ))
         self._update_navigation_buttons()
+        self._create_resize_handles()
+
+        # Watch application mouse presses so an outside click dismisses this
+        # tool window without consuming the click intended for Anki.
+        app = QApplication.instance()
+        if app is not None:
+            app.installEventFilter(self)
+
+    def eventFilter(self, watched, event):
+        if (
+            self.isVisible()
+            and event.type() == QEvent.Type.MouseButtonPress
+            and hasattr(event, "globalPosition")
+        ):
+            global_position = event.globalPosition().toPoint()
+            if not self.frameGeometry().contains(global_position):
+                self.hide()
+                # Do not consume the event: Anki must receive the same click.
+                return False
+        return super().eventFilter(watched, event)
+
+    def _start_system_resize(self, edges):
+        """Delegate resizing to the native window manager."""
+        handle = self.windowHandle()
+        return bool(handle and handle.startSystemResize(edges))
+
+    def _create_resize_handles(self):
+        self._resize_handles = {
+            "top_left": _ResizeHandle(
+                self, Qt.Edge.TopEdge | Qt.Edge.LeftEdge,
+                Qt.CursorShape.SizeFDiagCursor,
+            ),
+            "top": _ResizeHandle(
+                self, Qt.Edge.TopEdge, Qt.CursorShape.SizeVerCursor,
+            ),
+            "top_right": _ResizeHandle(
+                self, Qt.Edge.TopEdge | Qt.Edge.RightEdge,
+                Qt.CursorShape.SizeBDiagCursor,
+            ),
+            "right": _ResizeHandle(
+                self, Qt.Edge.RightEdge, Qt.CursorShape.SizeHorCursor,
+            ),
+            "bottom_right": _ResizeHandle(
+                self, Qt.Edge.BottomEdge | Qt.Edge.RightEdge,
+                Qt.CursorShape.SizeFDiagCursor,
+            ),
+            "bottom": _ResizeHandle(
+                self, Qt.Edge.BottomEdge, Qt.CursorShape.SizeVerCursor,
+            ),
+            "bottom_left": _ResizeHandle(
+                self, Qt.Edge.BottomEdge | Qt.Edge.LeftEdge,
+                Qt.CursorShape.SizeBDiagCursor,
+            ),
+            "left": _ResizeHandle(
+                self, Qt.Edge.LeftEdge, Qt.CursorShape.SizeHorCursor,
+            ),
+        }
+        self._position_resize_handles()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._position_resize_handles()
+
+    def _position_resize_handles(self):
+        if not hasattr(self, "_resize_handles"):
+            return
+
+        width = self.width()
+        height = self.height()
+        corner = 14
+        edge = 8
+        geometries = {
+            "top_left": (0, 0, corner, corner),
+            "top": (corner, 0, max(0, width - 2 * corner), edge),
+            "top_right": (width - corner, 0, corner, corner),
+            "right": (width - edge, corner, edge, max(0, height - 2 * corner)),
+            "bottom_right": (width - corner, height - corner, corner, corner),
+            "bottom": (
+                corner, height - edge, max(0, width - 2 * corner), edge,
+            ),
+            "bottom_left": (0, height - corner, corner, corner),
+            "left": (0, corner, edge, max(0, height - 2 * corner)),
+        }
+        for name, geometry in geometries.items():
+            handle = self._resize_handles[name]
+            handle.setGeometry(*geometry)
+            handle.raise_()
 
     def _on_language_changed(self, *_):
         if self._current_word:
@@ -165,7 +275,9 @@ class ReviewerDictionaryPopup(QDialog):
             f"background:{background};"
             "scroll-behavior:auto !important;"
             "}"
-            "html{overflow-y:scroll !important;scrollbar-gutter:stable;overflow-x:hidden;}"
+            "html{overflow-y:scroll !important;scrollbar-gutter:stable;overflow-x:hidden;"
+            "overscroll-behavior-y:none;}"
+            "body{overscroll-behavior-y:none;}"
             "body{font-family:sans-serif;line-height:1.5;padding:8px 12px;margin:0;}"
             + ".ik-dictionary,.ik-dictionary *{"
             f"color:{foreground} !important;"
@@ -271,8 +383,7 @@ class ReviewerDictionaryPopup(QDialog):
         QTimer.singleShot(250, self._reset_scroll_position)
 
         self._update_navigation_buttons()
-        self.adjustSize()
-        self.resize(500, 320)
+        # Keep the user's chosen popup dimensions between dictionary lookups.
         if self._last_position is not None:
             self._move_into_screen(self._last_position)
         self.show()
