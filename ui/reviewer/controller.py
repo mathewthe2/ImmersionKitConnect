@@ -2,7 +2,7 @@ from urllib.parse import unquote
 
 from aqt import gui_hooks, mw
 from aqt.browser.previewer import Previewer
-from aqt.qt import QPoint, QTimer
+from aqt.qt import QCursor, QPoint, QTimer
 from aqt.reviewer import Reviewer
 
 from .popup import close_reviewer_popup, get_reviewer_popup
@@ -19,8 +19,19 @@ def _context_webview(context):
 
 def _reviewer_webview_will_set_content(web_content, context):
     """Load the selection listener into review and browser preview WebViews."""
-    if _context_webview(context) is None:
+    webview = _context_webview(context)
+    if webview is None:
         return
+
+    # The context-menu hook only receives the WebView, not its Anki context.
+    # Keep references to WebViews where this add-on installed its listener so
+    # the same context-menu action can be enabled in Browser preview.
+    webviews = getattr(mw, "_immersionkitconnect_lookup_webviews", None)
+    if webviews is None:
+        webviews = []
+        mw._immersionkitconnect_lookup_webviews = webviews
+    if not any(existing is webview for existing in webviews):
+        webviews.append(webview)
 
     addon_package = mw.addonManager.addonFromModule(__name__)
     web_content.js.append(
@@ -75,8 +86,58 @@ def _handle_js_message(handled, message, context):
     return (True, None)
 
 
+def _show_selected_text_lookup(word):
+    """Update the existing popup for text chosen from a context menu."""
+    word = str(word or "").strip()
+    if not word or len(word) > 80:
+        return
+
+    def show_popup():
+        popup = get_reviewer_popup()
+        if popup.isVisible():
+            # Keep the current popup anchored where it already is.
+            popup.lookup(word)
+        else:
+            cursor_position = QCursor.pos()
+            popup.lookup(word, (cursor_position.x(), cursor_position.y()))
+
+    QTimer.singleShot(0, show_popup)
+
+
+def _reviewer_webview_will_show_context_menu(webview, menu):
+    """Add a dictionary action to supported review and preview WebViews."""
+    reviewer = getattr(mw, "reviewer", None)
+    reviewer_webview = getattr(reviewer, "web", None)
+    popup = getattr(mw, "_immersionkitconnect_reviewer_popup", None)
+    popup_webview = getattr(popup, "webview", None) if popup is not None else None
+    lookup_webviews = getattr(mw, "_immersionkitconnect_lookup_webviews", ())
+
+    # Include the review card, Browser preview WebViews where the selection
+    # listener was installed, and the dictionary popup itself.
+    is_lookup_webview = (
+        webview is reviewer_webview
+        or any(existing is webview for existing in lookup_webviews)
+        or webview is popup_webview
+    )
+    if not is_lookup_webview:
+        return
+    if webview is popup_webview and (popup is None or not popup.isVisible()):
+        return
+
+    selected_text = str(webview.selectedText() or "").strip()
+    if not selected_text or len(selected_text) > 80:
+        return
+
+    menu.addSeparator()
+    action = menu.addAction("Look up “{}”".format(selected_text))
+    action.triggered.connect(
+        lambda checked=False, word=selected_text: _show_selected_text_lookup(word)
+    )
+
+
 def _on_reviewer_state_change(state, *_):
-    if state != "review":
+    # Browser preview also supports dictionary lookups.
+    if state not in ("review", "browse"):
         close_reviewer_popup()
 
 
@@ -94,6 +155,9 @@ def init_reviewer_lookup():
         _reviewer_webview_will_set_content
     )
     gui_hooks.webview_did_receive_js_message.append(_handle_js_message)
+    gui_hooks.webview_will_show_context_menu.append(
+        _reviewer_webview_will_show_context_menu
+    )
     gui_hooks.state_did_change.append(_on_reviewer_state_change)
     gui_hooks.profile_will_close.append(_on_profile_will_close)
 
