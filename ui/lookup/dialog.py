@@ -81,12 +81,14 @@ class DictionaryLookupDialog(QDialog):
             service = get_dictionary_service()
             results = service.lookup(word, language=language)
             kanji_results = service.lookup_kanji(word)
+            pitch_results = service.lookup_pitch_accents(word, language=language)
             rendered = render_lookup_results(
                 results,
                 kanji_results=kanji_results,
+                pitch_results=pitch_results,
             )
-            if results or kanji_results:
-                result_count = len(results) + len(kanji_results)
+            if results or kanji_results or pitch_results:
+                result_count = len(results) + len(kanji_results) + len(pitch_results)
                 self.status_label.setText(
                     f"{result_count} matching dictionary result(s) for {word}"
                 )
