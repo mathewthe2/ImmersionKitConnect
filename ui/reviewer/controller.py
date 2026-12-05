@@ -34,7 +34,7 @@ def _card_will_show(text, card, kind):
         _REVIEWER_JAVASCRIPT = _load_reviewer_javascript()
 
     # Inject into both question and answer because card content is replaced.
-    return text + "\\n<script>" + _REVIEWER_JAVASCRIPT + "</script>"
+    return text + "\n<script>" + _REVIEWER_JAVASCRIPT + "</script>"
 
 
 def _handle_js_message(handled, message, context):
