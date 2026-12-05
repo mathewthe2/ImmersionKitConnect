@@ -88,7 +88,7 @@ class DictionaryLookupDialog(QDialog):
             if results or kanji_results:
                 result_count = len(results) + len(kanji_results)
                 self.status_label.setText(
-                    f"{result_count} matching entr(y/ies) for {word}"
+                    f"{result_count} matching dictionary result(s) for {word}"
                 )
                 body = rendered
             else:
