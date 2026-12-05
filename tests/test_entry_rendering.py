@@ -177,7 +177,7 @@ def test_kanji_rendering_escapes_untrusted_text():
 def test_pitch_accent_rendering_and_tag_resolution():
     renderer = DictionaryEntryRenderer()
     result = renderer.render_lookup_results(
-        [],
+        [("日本", "にほん", '"Japan"', "JMdict")],
         pitch_results=[{
             "term": "日本",
             "reading": "にほん",
@@ -192,7 +192,9 @@ def test_pitch_accent_rendering_and_tag_resolution():
             },
         }],
     )
-    assert 'class="ik-pitch-entry"' in result
+    assert result.count('class="ik-entry"') == 1
+    assert 'class="ik-pitch-entry"' not in result
+    assert 'class="ik-pitch-block"' in result
     assert "日本" in result
     assert "にほん" in result
     assert 'class="ik-pitch-svg"' in result
@@ -208,6 +210,8 @@ def test_pitch_accent_rendering_and_tag_resolution():
     assert "名詞" in result
     assert "一般" in result
     assert "鼻音: [1]" in result
+    assert result.index('class="ik-pitch-block"') < result.index('class="ik-definitions"')
+    assert "Japan" in result
     assert "[2] 平板" not in result
     assert ">LHHLL<" not in result
 
@@ -215,7 +219,7 @@ def test_pitch_accent_rendering_and_tag_resolution():
 def test_pitch_accent_rendering_escapes_untrusted_metadata():
     renderer = DictionaryEntryRenderer()
     result = renderer.render_lookup_results(
-        [],
+        [("<script>", "あ", '"unsafe meaning"', "Kanjium dictionary")],
         pitch_results=[{
             "term": "<script>",
             "reading": "あ",
