@@ -8,33 +8,21 @@ from aqt.reviewer import Reviewer
 from .popup import close_reviewer_popup, get_reviewer_popup
 
 
-ADDON_DIR = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
 REVIEWER_JS_PATH = os.path.join(
-    ADDON_DIR,
-    "ui",
-    "reviewer",
+    os.path.dirname(__file__),
     "reviewer.js",
 )
 
 
-def _load_reviewer_javascript():
-    with open(REVIEWER_JS_PATH, "r", encoding="utf-8") as file:
-        return file.read()
+def _reviewer_webview_will_set_content(web_content, context):
+    """Load the selection listener into the reviewer's main WebView."""
+    if not isinstance(context, Reviewer):
+        return
 
-
-_REVIEWER_JAVASCRIPT = None
-
-
-def _card_will_show(text, card, kind):
-    if kind not in ("reviewQuestion", "reviewAnswer"):
-        return text
-
-    global _REVIEWER_JAVASCRIPT
-    if _REVIEWER_JAVASCRIPT is None:
-        _REVIEWER_JAVASCRIPT = _load_reviewer_javascript()
-
-    # Inject into both question and answer because card content is replaced.
-    return text + "\n<script>" + _REVIEWER_JAVASCRIPT + "</script>"
+    addon_package = mw.addonManager.addonFromModule(__name__)
+    web_content.js.append(
+        f"/_addons/{addon_package}/ui/reviewer/reviewer.js"
+    )
 
 
 def _handle_js_message(handled, message, context):
@@ -59,10 +47,8 @@ def _handle_js_message(handled, message, context):
     except (TypeError, ValueError):
         return (True, None)
 
-    # JavaScript selection coordinates are relative to the reviewer webview.
-    # Map them to desktop coordinates and open the floating popup.
-    webview = context.web
-    global_position = webview.mapToGlobal(QPoint(x, y))
+    # The selection rectangle is relative to the reviewer's WebView.
+    global_position = context.web.mapToGlobal(QPoint(x, y))
 
     def show_popup():
         popup = get_reviewer_popup()
@@ -82,11 +68,12 @@ def _on_profile_will_close():
 
 
 def init_reviewer_lookup():
-    # Avoid duplicate registration if Anki reloads an add-on module.
     if getattr(mw, "_immersionkitconnect_reviewer_hooks_installed", False):
         return
 
-    gui_hooks.card_will_show.append(_card_will_show)
+    gui_hooks.webview_will_set_content.append(
+        _reviewer_webview_will_set_content
+    )
     gui_hooks.webview_did_receive_js_message.append(_handle_js_message)
     gui_hooks.state_did_change.append(_on_reviewer_state_change)
     gui_hooks.profile_will_close.append(_on_profile_will_close)
