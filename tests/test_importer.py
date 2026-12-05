@@ -72,7 +72,7 @@ class DictionaryBankImporterTest(unittest.TestCase):
         })
         importer = DictionaryImporter()
         self.assertEqual(list(importer.iter_entries(str(self.archive_path))), [])
-        self.assertEqual(len(list(importer.iter_kanji_entries(str(self.archive_path))), 1)
+        self.assertEqual(len(list(importer.iter_kanji_entries(str(self.archive_path)))), 1)
 
     def test_tag_bank_skips_invalid_rows_and_normalizes_optional_numbers(self):
         self._write_archive({
