@@ -283,10 +283,12 @@ class ReviewerDictionaryPopup(QDialog):
             service = get_dictionary_service()
             results = service.lookup(word, language=language)
             kanji_results = service.lookup_kanji(word)
-            if results or kanji_results:
+            pitch_results = service.lookup_pitch_accents(word, language=language)
+            if results or kanji_results or pitch_results:
                 return render_lookup_results(
                     results,
                     kanji_results=kanji_results,
+                    pitch_results=pitch_results,
                 )
             return (
                 "<p>No dictionary entries found for <strong>"
