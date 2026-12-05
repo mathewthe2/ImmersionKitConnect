@@ -93,7 +93,7 @@ class ReviewerDictionaryPopup(QDialog):
 
         animation_css = (
             "@keyframes ik-popup-fade-in{from{opacity:0;}to{opacity:1;}}"
-            "body{animation:ik-popup-fade-in 160ms ease-out both;}"
+            "body{animation:ik-popup-fade-in 80ms ease-out both;}"
             "@media(prefers-reduced-motion:reduce){body{animation:none;}}"
             if animate else ""
         )
