@@ -18,9 +18,11 @@ class LanguageDeinflectionTest(unittest.TestCase):
         self.assertEqual(forms[0], "went")
         self.assertIn("go", forms)
 
+    def test_english_irregular_noun_uses_bundled_map(self):
+        self.assertIn("child", candidate_forms("en", "children"))
+
     def test_english_regular_form_includes_lemma(self):
-        forms = candidate_forms("en", "studied")
-        self.assertIn("study", forms)
+        self.assertIn("study", candidate_forms("en", "studied"))
 
     def test_korean_candidates_include_dictionary_form(self):
         forms = candidate_forms("ko", "먹어요")
