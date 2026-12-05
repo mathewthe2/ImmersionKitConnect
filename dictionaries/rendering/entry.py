@@ -25,18 +25,21 @@ ENTRY_CSS = """
     border: 1px solid #bbb; border-radius: 4px; font-size: 0.85em; }
 .ik-kanji-tag-notes { color: #777; margin-left: 4px; }
 .ik-pitch-heading { font-weight: 600; margin: 8px 0 4px; }
-.ik-pitch-variant { display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
-    margin: 9px 0; }
-.ik-pitch-graph { display: inline-block; max-width: 100%; vertical-align: middle; }
-.ik-pitch-graph svg { display: block; max-width: 100%; height: auto; overflow: visible; }
+.ik-pitch-variants { display: flex; flex-direction: row; flex-wrap: nowrap;
+    align-items: flex-start; gap: 14px; max-width: 100%; overflow-x: auto;
+    overflow-y: hidden; padding: 3px 2px 8px; scrollbar-width: thin; }
+.ik-pitch-variant { display: flex; flex: 0 0 auto; flex-direction: column;
+    align-items: center; gap: 2px; margin: 0; }
+.ik-pitch-graph { display: inline-block; max-width: none; vertical-align: middle; }
+.ik-pitch-graph svg { display: block; height: 44px; overflow: visible; }
 .ik-pitch-line { fill: none; stroke: currentColor; stroke-width: 2; }
 .ik-pitch-point { fill: currentColor; stroke: currentColor; stroke-width: 1; }
 .ik-pitch-boundary { fill: var(--bg, white); }
-.ik-pitch-mora-label { fill: currentColor; font-size: 11px; }
-.ik-pitch-tags { font-size: .85em; }
+.ik-pitch-mora-label { fill: currentColor; font-size: 14px; font-weight: 600; }
+.ik-pitch-tags { font-size: .85em; text-align: center; }
 .ik-pitch-tag { display: inline-block; border: 1px solid #bbb; border-radius: 4px;
     padding: 0 5px; margin: 1px 3px 1px 0; }
-.ik-pitch-meta { font-size: .8em; color: #777; }
+.ik-pitch-meta { font-size: .8em; color: #777; text-align: center; }
 """
 
 
@@ -115,11 +118,11 @@ class DictionaryEntryRenderer:
             return ""
 
         points = [
-            (14 + index * 28, 10 if level == "H" else 29)
+            (12 + index * 24, 7 if level == "H" else 20)
             for index, level in enumerate(levels)
         ]
-        width = max(48, len(points) * 28)
-        height = 56
+        width = max(36, len(points) * 24)
+        height = 44
         coordinates = " ".join(
             "{},{}".format(x, y) for x, y in points
         )
@@ -140,7 +143,7 @@ class DictionaryEntryRenderer:
             )
             if not is_boundary and index < len(morae):
                 parts.append(
-                    '<text class="ik-pitch-mora-label" x="{}" y="51" '
+                    '<text class="ik-pitch-mora-label" x="{}" y="41" '
                     'text-anchor="middle">{}</text>'.format(
                         x, html.escape(morae[index])
                     )
@@ -193,7 +196,8 @@ class DictionaryEntryRenderer:
             '<article class="ik-pitch-entry"><div class="ik-pitch-heading">'
             + term + ' <span class="ik-reading">' + reading + '</span>'
             + '</div><div class="ik-source">' + source + '</div>'
-            + "".join(variants) + '</article>'
+            + ('<div class="ik-pitch-variants">' + "".join(variants) + '</div>' if variants else "")
+            + '</article>'
         )
 
     def render_kanji_entry(self, entry):
