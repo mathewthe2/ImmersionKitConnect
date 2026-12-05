@@ -9,6 +9,7 @@ from aqt.webview import AnkiWebView
 from ...dictionaries.rendering import render_lookup_results
 from ...dictionaries.runtime import get_dictionary_service
 from ...language.deinflect import DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES
+from ..settings.preferences import get_show_dictionary_names
 
 
 class DictionaryLookupDialog(QDialog):
@@ -86,6 +87,7 @@ class DictionaryLookupDialog(QDialog):
                 results,
                 kanji_results=kanji_results,
                 pitch_results=pitch_results,
+                show_dictionary_names=get_show_dictionary_names(),
             )
             if results or kanji_results or pitch_results:
                 result_count = len(results) + len(kanji_results) + len(pitch_results)
