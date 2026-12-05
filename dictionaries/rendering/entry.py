@@ -266,13 +266,22 @@ class DictionaryEntryRenderer:
             key = (pitch_entry.get("term"), pitch_entry.get("reading"))
             pitches_by_term_reading.setdefault(key, []).append(pitch_entry)
 
-        entries_html = "".join(
-            self.render_entry(
-                term, reading, source, definitions,
-                pitch_entries=pitches_by_term_reading.get((term, reading), []),
+        rendered_entries = []
+        attached_pitch_keys = set()
+        for (term, reading, source), definitions in grouped.items():
+            key = (term, reading)
+            pitch_entries = []
+            if key not in attached_pitch_keys:
+                pitch_entries = pitches_by_term_reading.get(key, [])
+                if pitch_entries:
+                    attached_pitch_keys.add(key)
+            rendered_entries.append(
+                self.render_entry(
+                    term, reading, source, definitions,
+                    pitch_entries=pitch_entries,
+                )
             )
-            for (term, reading, source), definitions in grouped.items()
-        )
+        entries_html = "".join(rendered_entries)
         kanji_html = "".join(
             self.render_kanji_entry(entry) for entry in (kanji_results or [])
         )
