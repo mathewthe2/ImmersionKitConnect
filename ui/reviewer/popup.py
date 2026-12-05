@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlparse
 from aqt import mw
 from aqt.qt import (
     QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QPoint,
-    QPushButton, QTimer, QVBoxLayout, QWidget, Qt,
+    QApplication, QEvent, QPushButton, QTimer, QVBoxLayout, QWidget, Qt,
 )
 from aqt.theme import theme_manager
 from aqt.webview import AnkiWebView
@@ -163,6 +163,25 @@ class ReviewerDictionaryPopup(QDialog):
         ))
         self._update_navigation_buttons()
         self._create_resize_handles()
+
+        # Watch application mouse presses so an outside click dismisses this
+        # tool window without consuming the click intended for Anki.
+        app = QApplication.instance()
+        if app is not None:
+            app.installEventFilter(self)
+
+    def eventFilter(self, watched, event):
+        if (
+            self.isVisible()
+            and event.type() == QEvent.Type.MouseButtonPress
+            and hasattr(event, "globalPosition")
+        ):
+            global_position = event.globalPosition().toPoint()
+            if not self.frameGeometry().contains(global_position):
+                self.hide()
+                # Do not consume the event: Anki must receive the same click.
+                return False
+        return super().eventFilter(watched, event)
 
     def _start_system_resize(self, edges):
         """Delegate resizing to the native window manager."""
