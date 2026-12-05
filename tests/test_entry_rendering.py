@@ -174,6 +174,51 @@ def test_kanji_rendering_escapes_untrusted_text():
     assert "Untrusted &lt;source&gt;" in result
 
 
+def test_pitch_accent_rendering_and_tag_resolution():
+    renderer = DictionaryEntryRenderer()
+    result = renderer.render_lookup_results(
+        [],
+        pitch_results=[{
+            "term": "日本",
+            "reading": "にほん",
+            "source": "Kanjium",
+            "pitches": [
+                {"position": 2, "tags": ["noun"], "nasal": [1]},
+                {"position": "LHHLL", "tags": ["common"]},
+            ],
+            "tag_metadata": {
+                "noun": {"name": "noun", "notes": "名詞"},
+                "common": {"name": "common", "notes": "一般"},
+            },
+        }],
+    )
+    assert 'class="ik-pitch-entry"' in result
+    assert "日本" in result
+    assert "にほん" in result
+    assert "[2]" in result
+    assert "LHHLL" in result
+    assert "名詞" in result
+    assert "一般" in result
+    assert "鼻音: [1]" in result
+
+
+def test_pitch_accent_rendering_escapes_untrusted_metadata():
+    renderer = DictionaryEntryRenderer()
+    result = renderer.render_lookup_results(
+        [],
+        pitch_results=[{
+            "term": "<script>",
+            "reading": "あ",
+            "source": "Kanjium <source>",
+            "pitches": [{"position": 0, "tags": ["<img>"]}],
+            "tag_metadata": {"<img>": {"notes": "<script>alert(1)</script>"}},
+        }],
+    )
+    assert "<script>" not in result
+    assert "&lt;script&gt;" in result
+    assert "&lt;img&gt;" in result
+
+
 if __name__ == "__main__":
     tests = [
         test_group_multiple_definitions,
@@ -183,6 +228,8 @@ if __name__ == "__main__":
         test_empty_results,
         test_kanji_entry_and_tag_metadata_rendering,
         test_kanji_rendering_escapes_untrusted_text,
+        test_pitch_accent_rendering_and_tag_resolution,
+        test_pitch_accent_rendering_escapes_untrusted_metadata,
     ]
 
     for test in tests:
