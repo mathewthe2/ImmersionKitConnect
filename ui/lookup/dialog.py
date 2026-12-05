@@ -1,11 +1,14 @@
 import html
 
 from aqt import mw
-from aqt.qt import QDialog, QLabel, QLineEdit, QPushButton, QVBoxLayout
+from aqt.qt import (
+    QComboBox, QDialog, QLabel, QLineEdit, QPushButton, QVBoxLayout,
+)
 from aqt.webview import AnkiWebView
 
 from ...dictionaries.rendering import render_lookup_results
 from ...dictionaries.runtime import get_dictionary_service
+from ...language.deinflect import DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES
 
 
 class DictionaryLookupDialog(QDialog):
@@ -17,8 +20,16 @@ class DictionaryLookupDialog(QDialog):
 
         layout = QVBoxLayout(self)
 
+        self.language_select = QComboBox(self)
+        for code, label in SUPPORTED_LANGUAGES:
+            self.language_select.addItem(label, code)
+        default_index = self.language_select.findData(DEFAULT_LANGUAGE)
+        if default_index >= 0:
+            self.language_select.setCurrentIndex(default_index)
+        self.language_select.currentIndexChanged.connect(self._on_language_changed)
+
         self.search_input = QLineEdit(self)
-        self.search_input.setPlaceholderText("Enter a Japanese word...")
+        self.search_input.setPlaceholderText("Enter a word...")
         self.search_input.returnPressed.connect(self.lookup)
 
         self.search_button = QPushButton("Search", self)
@@ -29,6 +40,7 @@ class DictionaryLookupDialog(QDialog):
         self.webview = AnkiWebView(self, title="ImmersionKit Dictionary")
         self.webview.requiresCol = False
 
+        layout.addWidget(self.language_select)
         layout.addWidget(self.search_input)
         layout.addWidget(self.search_button)
         layout.addWidget(self.status_label)
@@ -37,6 +49,10 @@ class DictionaryLookupDialog(QDialog):
         self.webview.setHtml(self._document(
             "<p>Enter a word above to look it up.</p>"
         ))
+
+    def _on_language_changed(self, *_):
+        if self.search_input.text().strip():
+            self.lookup()
 
     def _document(self, body):
         return (
@@ -53,19 +69,17 @@ class DictionaryLookupDialog(QDialog):
 
     def lookup(self):
         word = self.search_input.text().strip()
-
         if not word:
             self.status_label.setText("Enter a word to search.")
             return
 
+        language = self.language_select.currentData() or DEFAULT_LANGUAGE
         self.search_button.setEnabled(False)
         self.status_label.setText("Searching...")
 
         try:
-            service = get_dictionary_service()
-            results = service.lookup(word)
+            results = get_dictionary_service().lookup(word, language=language)
             rendered = render_lookup_results(results)
-
             if results:
                 self.status_label.setText(
                     f"{len(results)} matching definition(s) for {word}"
@@ -78,15 +92,12 @@ class DictionaryLookupDialog(QDialog):
                     + html.escape(word)
                     + "</strong>.</p>"
                 )
-
             self.webview.setHtml(self._document(body))
-
         except Exception as exc:
             self.status_label.setText("Lookup failed.")
             self.webview.setHtml(self._document(
                 "<pre>" + html.escape(str(exc)) + "</pre>"
             ))
-
         finally:
             self.search_button.setEnabled(True)
 
