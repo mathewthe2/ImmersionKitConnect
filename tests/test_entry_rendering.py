@@ -184,7 +184,7 @@ def test_pitch_accent_rendering_and_tag_resolution():
             "source": "Kanjium",
             "pitches": [
                 {"position": 2, "tags": ["noun"], "nasal": [1]},
-                {"position": "LHHLL", "tags": ["common"]},
+                {"position": "LHH", "tags": ["common"]},
             ],
             "tag_metadata": {
                 "noun": {"name": "noun", "notes": "名詞"},
@@ -198,7 +198,7 @@ def test_pitch_accent_rendering_and_tag_resolution():
     assert 'class="ik-pitch-svg"' in result
     assert "<polyline" in result
     assert 'aria-label="にほん [2]"' in result
-    assert 'aria-label="にほん [LHHLL]"' in result
+    assert 'aria-label="にほん [LHH]"' in result
     assert "名詞" in result
     assert "一般" in result
     assert "鼻音: [1]" in result
