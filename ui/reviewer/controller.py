@@ -1,4 +1,3 @@
-import os
 from urllib.parse import unquote
 
 from aqt import gui_hooks, mw
@@ -6,12 +5,6 @@ from aqt.qt import QPoint, QTimer
 from aqt.reviewer import Reviewer
 
 from .popup import close_reviewer_popup, get_reviewer_popup
-
-
-REVIEWER_JS_PATH = os.path.join(
-    os.path.dirname(__file__),
-    "reviewer.js",
-)
 
 
 def _reviewer_webview_will_set_content(web_content, context):
