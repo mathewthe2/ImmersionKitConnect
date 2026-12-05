@@ -1,4 +1,3 @@
-
 name: Build and Release
 
 on:
@@ -6,7 +5,7 @@ on:
     branches:
       - main
     paths:
-      - 'addon/__version__.py'
+      - "__version__.py"
 
 jobs:
   release:
@@ -19,7 +18,7 @@ jobs:
       - name: Get version from __version__.py
         id: version
         run: |
-          VERSION=$(python3 -c "exec(open('addon/__version__.py').read()); print(__version__)")
+          VERSION=$(python3 -c "exec(open('__version__.py').read()); print(__version__)")
           echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
 
       - name: Bundle
