@@ -19,6 +19,20 @@ def _reviewer_webview_will_set_content(web_content, context):
 
 
 def _handle_js_message(handled, message, context):
+    popup_prefix = "immersionkitconnect:popup-lookup:"
+    if isinstance(message, str) and message.startswith(popup_prefix):
+        word = unquote(message[len(popup_prefix):]).strip()
+        if not word or len(word) > 80:
+            return (True, None)
+
+        def show_linked_entry():
+            popup = get_reviewer_popup()
+            if popup.isVisible():
+                popup.lookup(word)
+
+        QTimer.singleShot(0, show_linked_entry)
+        return (True, None)
+
     prefix = "immersionkitconnect:lookup:"
     if not isinstance(message, str) or not message.startswith(prefix):
         return handled
@@ -40,7 +54,6 @@ def _handle_js_message(handled, message, context):
     except (TypeError, ValueError):
         return (True, None)
 
-    # The selection rectangle is relative to the reviewer's WebView.
     global_position = context.web.mapToGlobal(QPoint(x, y))
 
     def show_popup():
@@ -64,8 +77,6 @@ def init_reviewer_lookup():
     if getattr(mw, "_immersionkitconnect_reviewer_hooks_installed", False):
         return
 
-    # Files referenced from /_addons/<package>/... must be explicitly
-    # exposed or Anki's local web server will not serve the JavaScript.
     mw.addonManager.setWebExports(__name__, r"ui/reviewer/.*")
 
     gui_hooks.webview_will_set_content.append(
