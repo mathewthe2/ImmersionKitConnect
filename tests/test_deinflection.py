@@ -1,10 +1,13 @@
+import sqlite3
 import unittest
 
+from immersionkitconnect.database.schema import initialize_database
+from immersionkitconnect.dictionaries.repository import DictionaryRepository
+from immersionkitconnect.dictionaries.service import DictionaryService
 from immersionkitconnect.language.deinflect import (
     LanguageDeinflector,
     candidate_forms,
 )
-from immersionkitconnect.dictionaries.service import DictionaryService
 
 
 class LanguageDeinflectionTest(unittest.TestCase):
@@ -55,34 +58,66 @@ class LanguageDeinflectionTest(unittest.TestCase):
 
 
 class DictionaryLookupDeinflectionIntegrationTest(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        initialize_database(self.db)
+        self.repository = DictionaryRepository(self.db)
+        self.source_id = self.repository.create_source("test", "/test.zip")
+        self.repository.insert_entries(
+            self.source_id,
+            [
+                {
+                    "term": "食べる",
+                    "reading": "たべる",
+                    "definition_json": "[]",
+                },
+                {
+                    "term": "go",
+                    "reading": "",
+                    "definition_json": "[]",
+                },
+                {
+                    "term": "child",
+                    "reading": "",
+                    "definition_json": "[]",
+                },
+                {
+                    "term": "먹다",
+                    "reading": "",
+                    "definition_json": "[]",
+                },
+            ],
+        )
+        self.repository.commit()
+        self.service = DictionaryService(self.repository, object())
+
+    def tearDown(self):
+        self.db.close()
+
     def test_service_passes_language_candidates_to_repository(self):
-        class FakeRepository:
-            def __init__(self):
-                self.searched = None
-
-            def lookup_many(self, candidates):
-                self.searched = candidates
-                return [("食べる", "たべる", "{}", "test")]
-
-        repository = FakeRepository()
-        service = DictionaryService(repository, object())
-        results = service.lookup("食べました", language="ja")
-
-        self.assertIn("食べる", repository.searched)
+        results = self.service.lookup("食べました", language="ja")
+        self.assertTrue(results)
         self.assertEqual(results[0][0], "食べる")
 
+    def test_english_irregular_lookup(self):
+        results = self.service.lookup("went", language="en")
+        self.assertTrue(results)
+        self.assertEqual(results[0][0], "go")
+
+    def test_english_plural_lookup(self):
+        results = self.service.lookup("children", language="en")
+        self.assertTrue(results)
+        self.assertEqual(results[0][0], "child")
+
+    def test_korean_lookup(self):
+        results = self.service.lookup("먹어요", language="ko")
+        self.assertTrue(results)
+        self.assertEqual(results[0][0], "먹다")
+
     def test_existing_lookup_call_defaults_to_japanese(self):
-        class FakeRepository:
-            def __init__(self):
-                self.searched = None
-
-            def lookup_many(self, candidates):
-                self.searched = candidates
-                return []
-
-        repository = FakeRepository()
-        DictionaryService(repository, object()).lookup("食べました")
-        self.assertIn("食べる", repository.searched)
+        results = self.service.lookup("食べました")
+        self.assertTrue(results)
+        self.assertEqual(results[0][0], "食べる")
 
 
 if __name__ == "__main__":
