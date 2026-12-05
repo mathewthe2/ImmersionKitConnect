@@ -95,6 +95,7 @@ def main():
             print(f"Entries imported: {import_result['count']}")
 
             results = service.lookup(args.word)
+            kanji_results = service.lookup_kanji(args.word)
 
             resource_manager = DictionaryResourceManager(
                 dictionary_path=str(dictionary_path),
@@ -104,6 +105,7 @@ def main():
             results_html = render_lookup_results(
                 results,
                 resource_resolver=resource_manager,
+                kanji_results=kanji_results,
             )
 
             document = create_html_document(

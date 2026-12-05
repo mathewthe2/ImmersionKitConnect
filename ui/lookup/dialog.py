@@ -78,11 +78,17 @@ class DictionaryLookupDialog(QDialog):
         self.status_label.setText("Searching...")
 
         try:
-            results = get_dictionary_service().lookup(word, language=language)
-            rendered = render_lookup_results(results)
-            if results:
+            service = get_dictionary_service()
+            results = service.lookup(word, language=language)
+            kanji_results = service.lookup_kanji(word)
+            rendered = render_lookup_results(
+                results,
+                kanji_results=kanji_results,
+            )
+            if results or kanji_results:
+                result_count = len(results) + len(kanji_results)
                 self.status_label.setText(
-                    f"{len(results)} matching definition(s) for {word}"
+                    f"{result_count} matching dictionary result(s) for {word}"
                 )
                 body = rendered
             else:
