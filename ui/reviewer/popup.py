@@ -1,4 +1,5 @@
 import html
+from collections import OrderedDict
 
 from aqt import mw
 from aqt.qt import (
@@ -29,6 +30,8 @@ class ReviewerDictionaryPopup(QDialog):
         self._history = []
         self._history_index = -1
         self._last_position = None
+        self._content_cache = OrderedDict()
+        self._content_cache_limit = 64
 
         root = QVBoxLayout(self)
         root.setContentsMargins(1, 1, 1, 1)
@@ -128,15 +131,8 @@ class ReviewerDictionaryPopup(QDialog):
             if (window.__ikDictionaryLinksInstalled) return;
             window.__ikDictionaryLinksInstalled = true;
 
-            document.addEventListener("click", function (event) {
-                const anchor = event.target.closest
-                    ? event.target.closest("a")
-                    : null;
-                if (!anchor) return;
-
+            function getLookupWord(anchor) {
                 const href = anchor.getAttribute("href") || "";
-                if (/^https?:\/\//i.test(href)) return;
-
                 let word = anchor.getAttribute("data-content") || "";
                 if (!word && href) {
                     try {
@@ -148,6 +144,37 @@ class ReviewerDictionaryPopup(QDialog):
                     } catch (_) {}
                 }
                 if (!word) word = (anchor.textContent || "").trim();
+                return word.trim();
+            }
+
+            // Prefetch only when the pointer enters a dictionary link, rather
+            // than eagerly querying every cross-reference in a long entry.
+            document.addEventListener("mouseover", function (event) {
+                const anchor = event.target.closest
+                    ? event.target.closest("a")
+                    : null;
+                if (!anchor || (event.relatedTarget && anchor.contains(event.relatedTarget))) {
+                    return;
+                }
+                const href = anchor.getAttribute("href") || "";
+                if (/^https?:\/\//i.test(href)) return;
+                const word = getLookupWord(anchor);
+                if (word && typeof pycmd === "function") {
+                    pycmd("immersionkitconnect:popup-prefetch:"
+                        + encodeURIComponent(word));
+                }
+            }, true);
+
+            document.addEventListener("click", function (event) {
+                const anchor = event.target.closest
+                    ? event.target.closest("a")
+                    : null;
+                if (!anchor) return;
+
+                const href = anchor.getAttribute("href") || "";
+                if (/^https?:\/\//i.test(href)) return;
+
+                const word = getLookupWord(anchor);
                 if (!word) return;
 
                 event.preventDefault();
@@ -185,19 +212,14 @@ class ReviewerDictionaryPopup(QDialog):
         if global_position is not None:
             self._last_position = global_position
 
-        try:
-            results = get_dictionary_service().lookup(word)
-            body = render_lookup_results(results) if results else (
-                "<p>No dictionary entries found for <strong>"
-                + html.escape(word) + "</strong>.</p>"
-            )
-            self.webview.setHtml(self._document(body, animate=animate))
-        except Exception as exc:
-            self.webview.setHtml(self._document(
-                "<p>Dictionary lookup failed:</p><pre>"
-                + html.escape(str(exc)) + "</pre>",
-                animate=animate,
-            ))
+        body = self._content_cache.get(word)
+        if body is not None:
+            self._content_cache.move_to_end(word)
+        else:
+            body = self._render_lookup_body(word)
+            self._cache_content(word, body)
+
+        self.webview.setHtml(self._document(body, animate=animate))
 
         # setHtml() loads asynchronously. Run the reset after the new document
         # has had time to replace the previous one, then repeat after layout.
@@ -211,6 +233,32 @@ class ReviewerDictionaryPopup(QDialog):
             self._move_into_screen(self._last_position)
         self.show()
         self.raise_()
+
+    def _render_lookup_body(self, word):
+        try:
+            results = get_dictionary_service().lookup(word)
+            return render_lookup_results(results) if results else (
+                "<p>No dictionary entries found for <strong>"
+                + html.escape(word) + "</strong>.</p>"
+            )
+        except Exception as exc:
+            return (
+                "<p>Dictionary lookup failed:</p><pre>"
+                + html.escape(str(exc)) + "</pre>"
+            )
+
+    def _cache_content(self, word, body):
+        self._content_cache[word] = body
+        self._content_cache.move_to_end(word)
+        while len(self._content_cache) > self._content_cache_limit:
+            self._content_cache.popitem(last=False)
+
+    def prefetch(self, word):
+        """Render a linked entry into the bounded cache without displaying it."""
+        word = str(word or "").strip()
+        if not word or len(word) > 80 or word in self._content_cache:
+            return
+        self._cache_content(word, self._render_lookup_body(word))
 
     def _reset_scroll_position(self):
         self.webview.eval("""
