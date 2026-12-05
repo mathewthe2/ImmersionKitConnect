@@ -5,7 +5,7 @@ import json
 import os
 import re
 
-WORD_RE_PHRASE = re.compile(r"[A-Za-z][A-Za-z\\-']*(?:\\s+[A-Za-z][A-Za-z\\-']*)*")
+WORD_RE_PHRASE = re.compile(r"[A-Za-z][A-Za-z\-']*(?:\s+[A-Za-z][A-Za-z\-']*)*")
 
 
 def pick_word(text):
