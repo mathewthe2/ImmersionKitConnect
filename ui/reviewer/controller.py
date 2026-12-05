@@ -2,7 +2,7 @@ from urllib.parse import unquote
 
 from aqt import gui_hooks, mw
 from aqt.browser.previewer import Previewer
-from aqt.qt import QPoint, QTimer
+from aqt.qt import QCursor, QPoint, QTimer
 from aqt.reviewer import Reviewer
 
 from .popup import close_reviewer_popup, get_reviewer_popup
@@ -75,6 +75,40 @@ def _handle_js_message(handled, message, context):
     return (True, None)
 
 
+def _show_selected_text_lookup(word):
+    """Open the reviewer dictionary popup for text chosen from the context menu."""
+    word = str(word or "").strip()
+    if not word or len(word) > 80:
+        return
+
+    def show_popup():
+        cursor_position = QCursor.pos()
+        popup = get_reviewer_popup()
+        popup.lookup(word, (cursor_position.x(), cursor_position.y()))
+
+    QTimer.singleShot(0, show_popup)
+
+
+def _reviewer_webview_will_show_context_menu(webview, menu):
+    """Add a dictionary action to the review card's native context menu."""
+    if mw.state != "review":
+        return
+
+    reviewer = getattr(mw, "reviewer", None)
+    if reviewer is None or webview is not getattr(reviewer, "web", None):
+        return
+
+    selected_text = str(webview.selectedText() or "").strip()
+    if not selected_text or len(selected_text) > 80:
+        return
+
+    menu.addSeparator()
+    action = menu.addAction("Look up “{}”".format(selected_text))
+    action.triggered.connect(
+        lambda checked=False, word=selected_text: _show_selected_text_lookup(word)
+    )
+
+
 def _on_reviewer_state_change(state, *_):
     if state != "review":
         close_reviewer_popup()
@@ -94,6 +128,9 @@ def init_reviewer_lookup():
         _reviewer_webview_will_set_content
     )
     gui_hooks.webview_did_receive_js_message.append(_handle_js_message)
+    gui_hooks.webview_will_show_context_menu.append(
+        _reviewer_webview_will_show_context_menu
+    )
     gui_hooks.state_did_change.append(_on_reviewer_state_change)
     gui_hooks.profile_will_close.append(_on_profile_will_close)
 
