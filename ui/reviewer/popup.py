@@ -3,7 +3,6 @@ import html
 from aqt import mw
 from aqt.qt import (
     QDialog,
-    QEvent,
     QFrame,
     QHBoxLayout,
     QLabel,
