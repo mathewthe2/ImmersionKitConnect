@@ -3,7 +3,7 @@ import html
 import json
 import re
 
-from typing import Any
+from typing import Any, Optional
 from urllib.parse import urlparse
 
 
@@ -114,7 +114,7 @@ def sanitize_style(style: Any) -> str:
     return "; ".join(declarations)
 
 
-def sanitize_url(value: Any, allow_data=False) -> str | None:
+def sanitize_url(value: Any, allow_data=False) -> Optional[str]:
     if not isinstance(value, str):
         return None
 
