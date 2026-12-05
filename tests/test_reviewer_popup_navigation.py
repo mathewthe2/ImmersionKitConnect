@@ -67,7 +67,7 @@ class ReviewerPopupNavigationTest(unittest.TestCase):
         source = path.read_text(encoding="utf-8")
 
         self.assertIn("immersionkitconnect:popup-lookup:", source)
-        self.assertIn("popup.lookup(word)", source)
+        self.assertIn("popup.lookup(word, animate=True)", source)
 
 
 if __name__ == "__main__":
