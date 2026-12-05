@@ -73,8 +73,23 @@ class DictionaryRepository:
         self.db.commit()
 
     def delete_source(self, source_id):
-        self.db.execute("DELETE FROM source WHERE id = ?", (source_id,))
-        self.db.commit()
+        """Delete a dictionary and all of its bank records."""
+        source_id = int(source_id)
+        self.db.execute("BEGIN")
+        try:
+            for table in ("term", "kanji", "tag"):
+                self.db.execute(
+                    "DELETE FROM {} WHERE source_id = ?".format(table),
+                    (source_id,),
+                )
+            cursor = self.db.execute(
+                "DELETE FROM source WHERE id = ?", (source_id,)
+            )
+            self.db.commit()
+            return cursor.rowcount > 0
+        except Exception:
+            self.db.rollback()
+            raise
 
     def get_all(self):
         return self.db.execute(
