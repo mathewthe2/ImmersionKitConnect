@@ -195,11 +195,15 @@ def test_pitch_accent_rendering_and_tag_resolution():
     assert 'class="ik-pitch-entry"' in result
     assert "日本" in result
     assert "にほん" in result
-    assert "[2]" in result
-    assert "LHHLL" in result
+    assert 'class="ik-pitch-svg"' in result
+    assert "<polyline" in result
+    assert 'aria-label="にほん [2]"' in result
+    assert 'aria-label="にほん [LHHLL]"' in result
     assert "名詞" in result
     assert "一般" in result
     assert "鼻音: [1]" in result
+    assert "[2] 平板" not in result
+    assert ">LHHLL<" not in result
 
 
 def test_pitch_accent_rendering_escapes_untrusted_metadata():
