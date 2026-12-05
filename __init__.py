@@ -5,5 +5,7 @@ except ModuleNotFoundError as exc:
         raise
 else:
     from .ui.menu import init_menu
+    from .ui.reviewer.controller import init_reviewer_lookup
 
     init_menu()
+    init_reviewer_lookup()
