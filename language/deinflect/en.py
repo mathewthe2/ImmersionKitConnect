@@ -1,10 +1,5 @@
 # -*- coding: utf-8 -*-
-"""
-English deinflection using lightweight morphology and bundled irregular forms.
-
-The mapping data is JSON stored in en_rules.py. The legacy filename is retained
-for compatibility with existing installations that may add en_rules.json.
-"""
+"""English lemma candidate generation with bundled irregular-form mappings."""
 
 import json
 import os
@@ -14,7 +9,7 @@ WORD_RE_PHRASE = re.compile(r"[A-Za-z][A-Za-z\\-']*(?:\\s+[A-Za-z][A-Za-z\\-']*)
 
 
 def pick_word(text):
-    normalized = re.sub(r"\\s+", " ", (text or "").strip())
+    normalized = re.sub(r"\s+", " ", (text or "").strip())
     match = WORD_RE_PHRASE.search(normalized)
     if not match:
         return ""
@@ -56,7 +51,6 @@ IRREGULAR = {
     "stood": "stand", "standing": "stand", "better": "good",
     "best": "good", "worse": "bad", "worst": "bad",
 }
-
 VES_SPECIAL = {
     "knives": "knife", "leaves": "leaf", "wolves": "wolf",
     "wives": "wife", "shelves": "shelf", "calves": "calf",
@@ -66,11 +60,10 @@ VES_SPECIAL = {
 _RULES_PATH = os.path.join(os.path.dirname(__file__), "en_rules.json")
 _BUNDLED_RULES_PATH = os.path.join(os.path.dirname(__file__), "en_rules.py")
 _CACHE = {"mtime": None, "pairs": None}
-
-_LANG_IRREGULAR_PATH = os.path.join(
+_LANG_IRREGULAR_PATH = os.path.normpath(os.path.join(
     os.path.dirname(__file__), "..", "language", "languages", "en",
     "irregular-verbs.json",
-)
+))
 _LANG_IRREGULAR = {}
 
 
@@ -83,6 +76,8 @@ def _load_lang_irregular():
         mappings = {}
         for base, forms in data.items():
             for pair in forms:
+                if not isinstance(pair, (list, tuple)):
+                    continue
                 for form in pair:
                     if isinstance(form, str) and form != base:
                         mappings.setdefault(form.lower(), base.lower())
@@ -136,10 +131,9 @@ def _get_json_pairs():
     if _CACHE["pairs"] is not None and _CACHE["mtime"] == modified:
         return _CACHE["pairs"]
 
-    pairs = _load_pairs_from_path(path) if modified is not None else []
-    _CACHE["pairs"] = pairs
+    _CACHE["pairs"] = _load_pairs_from_path(path) if modified is not None else []
     _CACHE["mtime"] = modified
-    return pairs
+    return _CACHE["pairs"]
 
 
 def reload_rules():
@@ -221,7 +215,8 @@ def candidates(token):
     add(IRREGULAR.get(word))
     add(_LANG_IRREGULAR.get(word))
 
-    for form, lemma in _get_json_pairs():
+    pairs = _get_json_pairs()
+    for form, lemma in pairs:
         if form == word:
             add(lemma)
 
@@ -235,7 +230,7 @@ def candidates(token):
         add(variant)
         add(IRREGULAR.get(variant))
         add(_LANG_IRREGULAR.get(variant))
-        for form, lemma in _get_json_pairs():
+        for form, lemma in pairs:
             if form == variant:
                 add(lemma)
 
