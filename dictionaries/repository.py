@@ -80,15 +80,47 @@ class DictionaryRepository:
         ).fetchall()
 
     def lookup(self, word):
-        return self.db.execute(
-            """
-            SELECT t.term, t.reading, t.definition_json, s.title
-            FROM term t
-            JOIN source s ON s.id = t.source_id
-            WHERE (t.term = ? OR t.reading = ?)
-              AND s.enabled = 1
-            ORDER BY s.priority, t.id
-            LIMIT 50
-            """,
-            (word, word),
-        ).fetchall()
+        return self.lookup_many([word])
+
+    def lookup_many(self, words, limit=50):
+        """Query all candidate forms in one statement, surface form first."""
+        candidates = []
+        seen = set()
+        for word in words or ():
+            value = str(word or "").strip()
+            if value and value not in seen:
+                seen.add(value)
+                candidates.append(value)
+        if not candidates:
+            return []
+
+        values_sql = ", ".join(
+            "(?, %d)" % index for index in range(len(candidates))
+        )
+        query = """
+            WITH candidates(word, position) AS (
+                VALUES {values_sql}
+            )
+            SELECT term, reading, definition_json, title
+            FROM (
+                SELECT
+                    t.id AS entry_id,
+                    t.term AS term,
+                    t.reading AS reading,
+                    t.definition_json AS definition_json,
+                    s.title AS title,
+                    s.priority AS source_priority,
+                    MIN(candidates.position) AS match_position
+                FROM term t
+                JOIN source s ON s.id = t.source_id
+                JOIN candidates
+                  ON (t.term = candidates.word OR t.reading = candidates.word)
+                WHERE s.enabled = 1
+                GROUP BY t.id, t.term, t.reading, t.definition_json,
+                         s.title, s.priority
+                ORDER BY match_position, source_priority, entry_id
+                LIMIT ?
+            )
+            ORDER BY match_position, source_priority, entry_id
+        """.format(values_sql=values_sql)
+        return self.db.execute(query, candidates + [int(limit)]).fetchall()
