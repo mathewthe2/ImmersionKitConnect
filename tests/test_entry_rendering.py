@@ -46,7 +46,7 @@ def test_different_dictionaries():
     ]
 
     renderer = DictionaryEntryRenderer()
-    result = renderer.render_lookup_results(results)
+    result = renderer.render_lookup_results(results, show_dictionary_names=True)
 
     assert result.count('class="ik-entry"') == 2
     assert "JMdict" in result
@@ -143,6 +143,7 @@ def test_kanji_entry_and_tag_metadata_rendering():
             "meanings": ["day", "sun"],
             "source": "Test Kanji",
         }],
+        show_dictionary_names=True,
     )
     assert 'class="ik-kanji-entry"' in result
     assert "日" in result
@@ -167,6 +168,7 @@ def test_kanji_rendering_escapes_untrusted_text():
             "meanings": ["<script>alert(1)</script>"],
             "source": "Untrusted <source>",
         }],
+        show_dictionary_names=True,
     )
     assert "<script>" not in result
     assert "&lt;script&gt;" in result
@@ -195,6 +197,8 @@ def test_pitch_accent_rendering_and_tag_resolution():
     assert result.count('class="ik-entry"') == 1
     assert 'class="ik-pitch-entry"' not in result
     assert 'class="ik-pitch-block"' in result
+    assert "Kanjium" not in result
+    assert "JMdict" not in result
     assert "日本" in result
     assert "にほん" in result
     assert 'class="ik-pitch-svg"' in result
@@ -214,6 +218,23 @@ def test_pitch_accent_rendering_and_tag_resolution():
     assert "Japan" in result
     assert "[2] 平板" not in result
     assert ">LHHLL<" not in result
+
+
+def test_dictionary_names_can_be_enabled_for_pitch_and_term_entries():
+    renderer = DictionaryEntryRenderer()
+    result = renderer.render_lookup_results(
+        [("日本", "にほん", '"Japan"', "JMdict")],
+        pitch_results=[{
+            "term": "日本",
+            "reading": "にほん",
+            "source": "Kanjium",
+            "pitches": [{"position": 2}],
+            "tag_metadata": {},
+        }],
+        show_dictionary_names=True,
+    )
+    assert "JMdict" in result
+    assert "Kanjium" in result
 
 
 def test_pitch_accent_rendering_escapes_untrusted_metadata():
@@ -245,6 +266,7 @@ if __name__ == "__main__":
         test_kanji_entry_and_tag_metadata_rendering,
         test_kanji_rendering_escapes_untrusted_text,
         test_pitch_accent_rendering_and_tag_resolution,
+        test_dictionary_names_can_be_enabled_for_pitch_and_term_entries,
         test_pitch_accent_rendering_escapes_untrusted_metadata,
     ]
 
