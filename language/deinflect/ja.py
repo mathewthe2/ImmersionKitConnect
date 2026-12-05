@@ -1,8 +1,4 @@
 # -*- coding: utf-8 -*-
-"""Japanese deinflection rules adapted from MarshNg/Yomilens.
-
-See THIRD_PARTY_NOTICES.md for attribution and license details.
-"""
 
 from collections import deque
 
