@@ -50,11 +50,20 @@ class DictionaryEntryRenderer:
             resource_resolver=resource_resolver
         )
 
-    def render_entry(self, term, reading, source, definitions, pitch_entries=None):
+    def render_entry(
+        self, term, reading, source, definitions, pitch_entries=None,
+        show_dictionary_names=False,
+    ):
         term_html = html.escape(str(term or ""))
         reading_html = html.escape(str(reading or ""))
         source_html = html.escape(str(source or ""))
-        pitch_html = self.render_pitch_block(pitch_entries or [])
+        source_html = (
+            '<div class="ik-source">{}</div>'.format(source_html)
+            if show_dictionary_names and source_html else ""
+        )
+        pitch_html = self.render_pitch_block(
+            pitch_entries or [], show_dictionary_names=show_dictionary_names
+        )
         definition_html = "".join(
             '<div class="ik-definition">'
             + self.content_renderer.render(definition)
@@ -66,7 +75,7 @@ class DictionaryEntryRenderer:
             <header class="ik-entry-header">
                 <span class="ik-term">{term_html}</span>
                 <span class="ik-reading">{reading_html}</span>
-                <div class="ik-source">{source_html}</div>
+                {source_html}
             </header>
             {pitch_html}
             <div class="ik-definitions">{definition_html}</div>
@@ -153,7 +162,7 @@ class DictionaryEntryRenderer:
                 )
         return "".join(parts) + "</svg>"
 
-    def render_pitch_block(self, entries):
+    def render_pitch_block(self, entries, show_dictionary_names=False):
         parts = []
         for entry in entries:
             metadata = entry.get("tag_metadata") or {}
@@ -197,17 +206,25 @@ class DictionaryEntryRenderer:
 
             if variants:
                 source = html.escape(str(entry.get("source") or ""))
+                source_html = (
+                    '<div class="ik-pitch-source">{}</div>'.format(source)
+                    if show_dictionary_names and source else ""
+                )
                 parts.append(
                     '<div class="ik-pitch-block">'
-                    + ('<div class="ik-pitch-source">{}</div>'.format(source) if source else "")
+                    + source_html
                     + '<div class="ik-pitch-variants">' + "".join(variants) + '</div>'
                     + '</div>'
                 )
         return "".join(parts)
 
-    def render_kanji_entry(self, entry):
+    def render_kanji_entry(self, entry, show_dictionary_names=False):
         character = html.escape(str(entry.get("character") or ""))
         source = html.escape(str(entry.get("source") or ""))
+        source_html = (
+            '<div class="ik-source">{}</div>'.format(source)
+            if show_dictionary_names and source else ""
+        )
         onyomi = "、".join(str(value) for value in entry.get("onyomi", []))
         kunyomi = "、".join(str(value) for value in entry.get("kunyomi", []))
         readings_html = (
@@ -248,7 +265,7 @@ class DictionaryEntryRenderer:
         <article class="ik-kanji-entry">
             <header class="ik-kanji-header">
                 <span class="ik-term">{character}</span>
-                <div class="ik-source">{source}</div>
+                {source_html}
             </header>
             {readings_html}
             {tags_html}
@@ -256,7 +273,10 @@ class DictionaryEntryRenderer:
         </article>
         """
 
-    def render_lookup_results(self, results, kanji_results=None, pitch_results=None):
+    def render_lookup_results(
+        self, results, kanji_results=None, pitch_results=None,
+        show_dictionary_names=False,
+    ):
         grouped = OrderedDict()
         for term, reading, definition, source in results or []:
             grouped.setdefault((term, reading, source), []).append(definition)
@@ -279,11 +299,13 @@ class DictionaryEntryRenderer:
                 self.render_entry(
                     term, reading, source, definitions,
                     pitch_entries=pitch_entries,
+                    show_dictionary_names=show_dictionary_names,
                 )
             )
         entries_html = "".join(rendered_entries)
         kanji_html = "".join(
-            self.render_kanji_entry(entry) for entry in (kanji_results or [])
+            self.render_kanji_entry(entry, show_dictionary_names=show_dictionary_names)
+            for entry in (kanji_results or [])
         )
         return (
             "<style>" + ENTRY_CSS + "</style>"
@@ -294,9 +316,11 @@ class DictionaryEntryRenderer:
 
 
 def render_lookup_results(
-    results, resource_resolver=None, kanji_results=None, pitch_results=None
+    results, resource_resolver=None, kanji_results=None, pitch_results=None,
+    show_dictionary_names=False,
 ):
     renderer = DictionaryEntryRenderer(resource_resolver=resource_resolver)
     return renderer.render_lookup_results(
-        results, kanji_results=kanji_results, pitch_results=pitch_results
+        results, kanji_results=kanji_results, pitch_results=pitch_results,
+        show_dictionary_names=show_dictionary_names,
     )
