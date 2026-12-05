@@ -29,8 +29,8 @@ class ReviewerPopupResizeTest(unittest.TestCase):
         self.assertIn("def mousePressEvent(self, event):", self.source)
         self.assertIn("def mouseMoveEvent(self, event):", self.source)
         self.assertIn("def mouseReleaseEvent(self, event):", self.source)
-        self.assertIn("self.grabMouse()", self.source)
-        self.assertIn("self.releaseMouse()", self.source)
+        self.assertNotIn("self.grabMouse()", self.source)
+        self.assertNotIn("self.releaseMouse()", self.source)
         self.assertIn("self.minimumWidth()", self.source)
         self.assertIn("self.minimumHeight()", self.source)
 
@@ -41,9 +41,15 @@ class ReviewerPopupResizeTest(unittest.TestCase):
         self.assertNotIn("self.resize(500, 320)", lookup)
         self.assertNotIn("self.adjustSize()", lookup)
 
+    def test_popup_does_not_grab_outside_clicks(self):
+        self.assertIn("Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint", self.source)
+        self.assertNotIn("Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint", self.source)
+        self.assertIn("QEvent.Type.HoverMove", self.source)
+        self.assertIn("Qt.WidgetAttribute.WA_Hover", self.source)
+
     def test_initial_popup_size_is_preserved(self):
         self.assertIn("self.resize(500, 320)", self.source)
-        self.assertIn("root.setContentsMargins(7, 7, 7, 7)", self.source)
+        self.assertIn("root.setContentsMargins(10, 10, 10, 10)", self.source)
 
 
 if __name__ == "__main__":
