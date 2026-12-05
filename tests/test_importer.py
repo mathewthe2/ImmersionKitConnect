@@ -64,6 +64,30 @@ class DictionaryBankImporterTest(unittest.TestCase):
             "score": 0.0,
         }])
 
+    def test_pitch_meta_bank_parses_pitch_records_and_skips_other_metadata(self):
+        self._write_archive({
+            "term_meta_bank_1.json": [
+                ["日本", "pitch", {
+                    "reading": "にほん",
+                    "pitches": [
+                        {"position": 2, "tags": ["noun"], "nasal": [1]},
+                        {"position": "LHHLL", "tags": ["common"]},
+                    ],
+                }],
+                ["日本", "freq", {"value": 5}],
+                ["invalid", "pitch", {"reading": "い", "pitches": [{"position": -1}]}],
+            ],
+        })
+        entries = list(DictionaryImporter().iter_pitch_entries(str(self.archive_path)))
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0]["term"], "日本")
+        self.assertEqual(entries[0]["reading"], "にほん")
+        pitches = json.loads(entries[0]["pitches_json"])
+        self.assertEqual(pitches[0]["position"], 2)
+        self.assertEqual(pitches[0]["tags"], ["noun"])
+        self.assertEqual(pitches[0]["nasal"], [1])
+        self.assertEqual(pitches[1]["position"], "LHHLL")
+
     def test_kanji_only_archive_is_valid(self):
         self._write_archive({
             "kanji_bank_1.json": [
@@ -183,6 +207,37 @@ class DictionaryBankDatabaseTest(unittest.TestCase):
         self.assertTrue(second["already_installed"])
         self.assertEqual(second["count"], 2)
 
+    def test_pitch_only_archive_imports_and_resolves_tag_bank_metadata(self):
+        path = self._archive("pitch-only.zip", {
+            "term_meta_bank_1.json": [
+                ["日本", "pitch", {
+                    "reading": "にほん",
+                    "pitches": [
+                        {"position": 2, "tags": ["noun"]},
+                        {"position": 0, "tags": ["common"]},
+                    ],
+                }],
+            ],
+            "tag_bank_1.json": [
+                ["noun", "partOfSpeech", 1, "名詞", 0],
+                ["common", "popular", 2, "Common usage", 0],
+            ],
+        })
+        imported = self.service.import_zip(path)
+        self.assertEqual(imported["pitch_count"], 1)
+        self.assertEqual(imported["tag_count"], 2)
+        self.assertEqual(imported["count"], 3)
+
+        accents = self.service.lookup_pitch_accents("日本")
+        self.assertEqual(len(accents), 1)
+        self.assertEqual(accents[0]["term"], "日本")
+        self.assertEqual(accents[0]["reading"], "にほん")
+        self.assertEqual([p["position"] for p in accents[0]["pitches"]], [2, 0])
+        self.assertEqual(accents[0]["tag_metadata"]["noun"]["notes"], "名詞")
+        self.assertEqual(
+            self.repository.get_source_entry_count(imported["source_id"]), 3
+        )
+
     def test_schema_upgrade_adds_new_tables_to_existing_database(self):
         legacy = sqlite3.connect(":memory:")
         legacy.execute("""
@@ -206,6 +261,7 @@ class DictionaryBankDatabaseTest(unittest.TestCase):
         }
         self.assertIn("kanji", tables)
         self.assertIn("tag", tables)
+        self.assertIn("pitch_accent", tables)
         legacy.close()
 
     def test_archive_without_supported_banks_rolls_back_source(self):
@@ -223,6 +279,9 @@ class DictionaryBankDatabaseTest(unittest.TestCase):
             "kanji_bank_1.json": [
                 ["日", ["ニチ"], ["ひ"], ["grade:1"], ["day"], {}],
             ],
+            "term_meta_bank_1.json": [
+                ["日本", "pitch", {"reading": "にほん", "pitches": [{"position": 2, "tags": ["noun"]}]}],
+            ],
             "tag_bank_1.json": [
                 ["grade:1", "index", 1, "First grade", 0],
             ],
@@ -233,6 +292,7 @@ class DictionaryBankDatabaseTest(unittest.TestCase):
         self.assertEqual(len(self.service.lookup("日本")), 1)
         self.assertEqual(len(self.service.lookup_kanji("日")), 1)
         self.assertEqual(len(self.service.lookup_tags(["grade:1"])), 1)
+        self.assertEqual(len(self.service.lookup_pitch_accents("日本")), 1)
 
         self.assertTrue(self.service.remove_dictionary(source_id))
         self.assertFalse(self.service.remove_dictionary(source_id))
@@ -240,8 +300,9 @@ class DictionaryBankDatabaseTest(unittest.TestCase):
         self.assertEqual(self.service.lookup("日本"), [])
         self.assertEqual(self.service.lookup_kanji("日"), [])
         self.assertEqual(self.service.lookup_tags(["grade:1"]), [])
+        self.assertEqual(self.service.lookup_pitch_accents("日本"), [])
 
-        for table in ("term", "kanji", "tag"):
+        for table in ("term", "kanji", "tag", "pitch_accent"):
             count = self.db.execute(
                 "SELECT COUNT(*) FROM {} WHERE source_id = ?".format(table),
                 (source_id,),

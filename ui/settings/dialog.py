@@ -7,9 +7,11 @@ from aqt.qt import (
     QPushButton,
     QWidget,
     QLabel,
+    QCheckBox,
 )
 
 from .dictionaries import DictionariesTab
+from .preferences import get_show_dictionary_names, set_show_dictionary_names
 
 
 class ImmersionKitSettings(QDialog):
@@ -30,6 +32,25 @@ class ImmersionKitSettings(QDialog):
         general_layout.addWidget(QLabel("General settings"))
 
         self.tabs.addTab(general_tab, "General")
+
+        # Appearances
+        appearance_tab = QWidget()
+        appearance_layout = QVBoxLayout(appearance_tab)
+        appearance_layout.addWidget(QLabel("Display preferences"))
+
+        self.show_dictionary_names = QCheckBox(
+            "Show dictionary names in lookup results",
+            appearance_tab,
+        )
+        self.show_dictionary_names.setChecked(get_show_dictionary_names())
+        self.show_dictionary_names.setToolTip(
+            "When enabled, show the source dictionary name above entries "
+            "and pitch accent graphs."
+        )
+        self.show_dictionary_names.toggled.connect(set_show_dictionary_names)
+        appearance_layout.addWidget(self.show_dictionary_names)
+        appearance_layout.addStretch()
+        self.tabs.addTab(appearance_tab, "Appearances")
 
         # Dictionaries
         self.dictionaries_tab = DictionariesTab(
