@@ -31,10 +31,12 @@ Dictionary data is stored per Anki profile:
 ```
 
 Dictionary ZIP imports run in an Anki background operation. The importer reads
-`term_bank_*.json`, `kanji_bank_*.json`, and `tag_bank_*.json` files. Kanji
-records are available through `DictionaryService.lookup_kanji(character)`;
-tag metadata is resolved from the matching source's tag bank. Kanji results are
-also shown in the manual lookup dialog and reviewer popup.
+`term_bank_*.json`, `kanji_bank_*.json`, `tag_bank_*.json`, and
+`term_meta_bank_*.json` files. Pitch metadata is imported from
+`term_meta_bank` rows of type `pitch`; pitch tags are resolved through the
+same dictionary's `tag_bank`. Pitch contours and downstep positions are
+displayed in the reviewer popup and manual lookup dialog. Kanji results are
+also shown in both lookup surfaces.
 
 Re-importing the same archive path reuses the existing installed source instead
 of inserting a second copy. If the archive contents change, remove the existing

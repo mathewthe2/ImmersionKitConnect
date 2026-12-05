@@ -11,47 +11,40 @@ class DictionaryService:
 
     def import_zip(self, path):
         path = os.path.abspath(os.path.expanduser(path))
-
         existing = self.repository.get_source_by_path(path)
         if existing:
             source_id, title, existing_path, enabled = existing
             return {
-                "source_id": source_id,
-                "title": title,
+                "source_id": source_id, "title": title,
                 "count": self.repository.get_source_entry_count(source_id),
                 "already_installed": True,
             }
 
         title = self.importer.get_dictionary_title(path)
         source_id = self.repository.create_source(title, path)
-        counts = {"term_count": 0, "kanji_count": 0, "tag_count": 0}
-
+        counts = {
+            "term_count": 0, "kanji_count": 0,
+            "tag_count": 0, "pitch_count": 0,
+        }
         try:
-            counts["term_count"] = self._import_batches(
-                source_id, self.importer.iter_entries(path),
-                self.repository.insert_entries,
+            banks = (
+                ("term_count", self.importer.iter_entries(path), self.repository.insert_entries),
+                ("kanji_count", self.importer.iter_kanji_entries(path), self.repository.insert_kanji_entries),
+                ("tag_count", self.importer.iter_tag_entries(path), self.repository.insert_tag_entries),
+                ("pitch_count", self.importer.iter_pitch_entries(path), self.repository.insert_pitch_entries),
             )
-            counts["kanji_count"] = self._import_batches(
-                source_id, self.importer.iter_kanji_entries(path),
-                self.repository.insert_kanji_entries,
-            )
-            counts["tag_count"] = self._import_batches(
-                source_id, self.importer.iter_tag_entries(path),
-                self.repository.insert_tag_entries,
-            )
+            for count_key, entries, insert_method in banks:
+                counts[count_key] = self._import_batches(source_id, entries, insert_method)
+
             count = sum(counts.values())
             if count == 0:
                 raise ValueError(
-                    "No term_bank, kanji_bank, or tag_bank entries found "
-                    "in dictionary ZIP"
+                    "No term_bank, kanji_bank, tag_bank, or term_meta_bank pitch entries found in dictionary ZIP"
                 )
             self.repository.commit()
             return {
-                "source_id": source_id,
-                "title": title,
-                "count": count,
-                "already_installed": False,
-                **counts,
+                "source_id": source_id, "title": title, "count": count,
+                "already_installed": False, **counts,
             }
         except Exception:
             self.repository.db.rollback()
@@ -60,8 +53,7 @@ class DictionaryService:
 
     @staticmethod
     def _import_batches(source_id, entries, insert_method, batch_size=1000):
-        count = 0
-        batch = []
+        count, batch = 0, []
         for entry in entries:
             batch.append(entry)
             if len(batch) >= batch_size:
@@ -77,8 +69,30 @@ class DictionaryService:
         candidates = self.deinflector.candidate_forms(language, word)
         return self.repository.lookup_many(candidates)
 
+    def lookup_pitch_accents(self, word, language=DEFAULT_LANGUAGE):
+        candidates = self.deinflector.candidate_forms(language, word)
+        rows = self.repository.lookup_pitch_accents(candidates)
+        results = []
+        for term, reading, pitches_json, source, source_id in rows:
+            pitches = json_load(pitches_json)
+            names = []
+            for pitch in pitches:
+                names.extend(pitch.get("tags", []))
+            metadata = self.repository.lookup_tag_metadata(names, source_id)
+            tag_metadata = {
+                item[0]: {
+                    "name": item[0], "category": item[1],
+                    "order": item[2], "notes": item[3], "score": item[4],
+                }
+                for item in metadata
+            }
+            results.append({
+                "term": term, "reading": reading, "pitches": pitches,
+                "source": source, "tag_metadata": tag_metadata,
+            })
+        return results
+
     def lookup_kanji(self, character):
-        """Look up a kanji and attach metadata from its source's tag_bank."""
         results = []
         for row in self.repository.lookup_kanji(character):
             character, onyomi, kunyomi, tags_json, meanings, stats, title, source_id = row
@@ -86,18 +100,13 @@ class DictionaryService:
             metadata = self.repository.lookup_tag_metadata(tags, source_id)
             results.append({
                 "character": character,
-                "onyomi": json_load(onyomi),
-                "kunyomi": json_load(kunyomi),
+                "onyomi": json_load(onyomi), "kunyomi": json_load(kunyomi),
                 "tags": tags,
-                "tag_metadata": [
-                    {
-                        "name": item[0], "category": item[1],
-                        "order": item[2], "notes": item[3], "score": item[4],
-                    }
-                    for item in metadata
-                ],
-                "meanings": json_load(meanings),
-                "stats": json_load(stats),
+                "tag_metadata": [{
+                    "name": item[0], "category": item[1],
+                    "order": item[2], "notes": item[3], "score": item[4],
+                } for item in metadata],
+                "meanings": json_load(meanings), "stats": json_load(stats),
                 "source": title,
             })
         return results
@@ -109,7 +118,6 @@ class DictionaryService:
         return self.repository.get_all()
 
     def remove_dictionary(self, source_id):
-        """Uninstall a dictionary and all its indexed data."""
         return self.repository.delete_source(source_id)
 
 
