@@ -67,6 +67,15 @@ class ReviewerPopupResizeTest(unittest.TestCase):
         self.assertNotIn("self.grabMouse()", self.source)
         self.assertNotIn("self.releaseMouse()", self.source)
 
+    def test_outside_click_hides_popup_without_consuming_click(self):
+        self.assertIn("app.installEventFilter(self)", self.source)
+        self.assertIn("def eventFilter(self, watched, event):", self.source)
+        self.assertIn("QEvent.Type.MouseButtonPress", self.source)
+        self.assertIn("self.frameGeometry().contains(global_position)", self.source)
+        self.assertIn("self.hide()", self.source)
+        self.assertIn("# Do not consume the event: Anki must receive the same click.", self.source)
+        self.assertIn("return False", self.source)
+
     def test_webview_disables_vertical_overscroll(self):
         self.assertIn("overscroll-behavior-y:none;", self.source)
         self.assertIn("body{overscroll-behavior-y:none;}", self.source)
