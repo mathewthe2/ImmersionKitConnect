@@ -1,5 +1,7 @@
 import html
 from collections import OrderedDict
+from html.parser import HTMLParser
+from urllib.parse import parse_qs, urlparse
 
 from aqt import mw
 from aqt.qt import (
@@ -11,6 +13,48 @@ from aqt.webview import AnkiWebView
 
 from ...dictionaries.rendering import render_lookup_results
 from ...dictionaries.runtime import get_dictionary_service
+
+
+class _DictionaryLinkParser(HTMLParser):
+    """Extract internal dictionary cross-reference targets from rendered HTML."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.words = []
+        self._anchor = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag.lower() == "a" and self._anchor is None:
+            self._anchor = dict(attrs)
+            self._anchor["_text"] = []
+
+    def handle_data(self, data):
+        if self._anchor is not None:
+            self._anchor["_text"].append(data)
+
+    def handle_endtag(self, tag):
+        if tag.lower() != "a" or self._anchor is None:
+            return
+
+        anchor = self._anchor
+        self._anchor = None
+        href = anchor.get("href", "")
+        if href.lower().startswith(("http://", "https://")):
+            return
+
+        word = (anchor.get("data-content") or "").strip()
+        if not word and href:
+            params = parse_qs(urlparse(href).query)
+            for key in ("query", "word", "term"):
+                values = params.get(key)
+                if values and values[0].strip():
+                    word = values[0].strip()
+                    break
+        if not word:
+            word = "".join(anchor["_text"]).strip()
+
+        if word and word not in self.words:
+            self.words.append(word)
 
 
 class ReviewerDictionaryPopup(QDialog):
@@ -32,6 +76,8 @@ class ReviewerDictionaryPopup(QDialog):
         self._last_position = None
         self._content_cache = OrderedDict()
         self._content_cache_limit = 64
+        self._prefetch_generation = 0
+        self._prefetch_queue = []
 
         root = QVBoxLayout(self)
         root.setContentsMargins(1, 1, 1, 1)
@@ -131,8 +177,15 @@ class ReviewerDictionaryPopup(QDialog):
             if (window.__ikDictionaryLinksInstalled) return;
             window.__ikDictionaryLinksInstalled = true;
 
-            function getLookupWord(anchor) {
+            document.addEventListener("click", function (event) {
+                const anchor = event.target.closest
+                    ? event.target.closest("a")
+                    : null;
+                if (!anchor) return;
+
                 const href = anchor.getAttribute("href") || "";
+                if (/^https?:\/\//i.test(href)) return;
+
                 let word = anchor.getAttribute("data-content") || "";
                 if (!word && href) {
                     try {
@@ -144,37 +197,6 @@ class ReviewerDictionaryPopup(QDialog):
                     } catch (_) {}
                 }
                 if (!word) word = (anchor.textContent || "").trim();
-                return word.trim();
-            }
-
-            // Prefetch only when the pointer enters a dictionary link, rather
-            // than eagerly querying every cross-reference in a long entry.
-            document.addEventListener("mouseover", function (event) {
-                const anchor = event.target.closest
-                    ? event.target.closest("a")
-                    : null;
-                if (!anchor || (event.relatedTarget && anchor.contains(event.relatedTarget))) {
-                    return;
-                }
-                const href = anchor.getAttribute("href") || "";
-                if (/^https?:\/\//i.test(href)) return;
-                const word = getLookupWord(anchor);
-                if (word && typeof pycmd === "function") {
-                    pycmd("immersionkitconnect:popup-prefetch:"
-                        + encodeURIComponent(word));
-                }
-            }, true);
-
-            document.addEventListener("click", function (event) {
-                const anchor = event.target.closest
-                    ? event.target.closest("a")
-                    : null;
-                if (!anchor) return;
-
-                const href = anchor.getAttribute("href") || "";
-                if (/^https?:\/\//i.test(href)) return;
-
-                const word = getLookupWord(anchor);
                 if (!word) return;
 
                 event.preventDefault();
@@ -220,6 +242,7 @@ class ReviewerDictionaryPopup(QDialog):
             self._cache_content(word, body)
 
         self.webview.setHtml(self._document(body, animate=animate))
+        self._schedule_link_prefetch(body, word)
 
         # setHtml() loads asynchronously. Run the reset after the new document
         # has had time to replace the previous one, then repeat after layout.
@@ -259,6 +282,38 @@ class ReviewerDictionaryPopup(QDialog):
         if not word or len(word) > 80 or word in self._content_cache:
             return
         self._cache_content(word, self._render_lookup_body(word))
+
+    def _schedule_link_prefetch(self, body, current_word):
+        """Queue cross-references as soon as the current entry is displayed."""
+        parser = _DictionaryLinkParser()
+        try:
+            parser.feed(body)
+            parser.close()
+        except Exception:
+            parser.words = []
+
+        self._prefetch_generation += 1
+        generation = self._prefetch_generation
+        self._prefetch_queue = [
+            word for word in parser.words
+            if word != current_word and word not in self._content_cache
+        ][:32]
+        if self._prefetch_queue:
+            QTimer.singleShot(
+                0, lambda: self._prefetch_next(generation)
+            )
+
+    def _prefetch_next(self, generation):
+        # Ignore stale work if the user has already navigated to another entry.
+        if generation != self._prefetch_generation or not self._prefetch_queue:
+            return
+
+        word = self._prefetch_queue.pop(0)
+        self.prefetch(word)
+        if self._prefetch_queue:
+            QTimer.singleShot(
+                0, lambda: self._prefetch_next(generation)
+            )
 
     def _reset_scroll_position(self):
         self.webview.eval("""
