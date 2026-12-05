@@ -25,16 +25,18 @@ ENTRY_CSS = """
     border: 1px solid #bbb; border-radius: 4px; font-size: 0.85em; }
 .ik-kanji-tag-notes { color: #777; margin-left: 4px; }
 .ik-pitch-heading { font-weight: 600; margin: 8px 0 4px; }
-.ik-pitch-variant { margin: 7px 0; }
-.ik-pitch-mora { display: inline-block; min-width: 1.25em; text-align: center;
-    padding: 2px 3px; margin-right: 2px; border-bottom: 2px solid; }
-.ik-pitch-high { border-color: #d97706; }
-.ik-pitch-low { border-color: #2563eb; }
-.ik-pitch-notation { font-size: .85em; margin-left: 6px; color: #777; }
-.ik-pitch-tags { margin-left: 6px; font-size: .85em; }
+.ik-pitch-variant { display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+    margin: 9px 0; }
+.ik-pitch-graph { display: inline-block; max-width: 100%; vertical-align: middle; }
+.ik-pitch-graph svg { display: block; max-width: 100%; height: auto; overflow: visible; }
+.ik-pitch-line { fill: none; stroke: currentColor; stroke-width: 2; }
+.ik-pitch-point { fill: currentColor; stroke: currentColor; stroke-width: 1; }
+.ik-pitch-boundary { fill: var(--bg, white); }
+.ik-pitch-mora-label { fill: currentColor; font-size: 11px; }
+.ik-pitch-tags { font-size: .85em; }
 .ik-pitch-tag { display: inline-block; border: 1px solid #bbb; border-radius: 4px;
     padding: 0 5px; margin: 1px 3px 1px 0; }
-.ik-pitch-meta { font-size: .8em; color: #777; margin-left: 6px; }
+.ik-pitch-meta { font-size: .8em; color: #777; }
 """
 
 
@@ -76,47 +78,90 @@ class DictionaryEntryRenderer:
                 morae.append(char)
         return morae
 
-    def _pitch_pattern(self, reading, position):
-        if isinstance(position, str):
-            return list(position)
+    def _pitch_levels(self, reading, position):
         morae = self._split_mora(reading)
-        if not morae:
-            return []
-        if position == 0:
-            return ["L"] + ["H"] * (len(morae) - 1)
-        return [
-            "H" if (index == 0 and position == 1)
-            or (0 < index < position)
-            else "L"
-            for index in range(len(morae))
+        count = len(morae)
+        if not count or count > 64 or isinstance(position, bool):
+            return [], False
+
+        if isinstance(position, int):
+            if not 0 <= position <= count:
+                return [], False
+            if position == 1:
+                levels = ["H"] + ["L"] * count
+            else:
+                levels = ["L"] + [
+                    "H" if index > 0 and (position == 0 or index < position)
+                    else "L"
+                    for index in range(1, count + 1)
+                ]
+            return levels, True
+
+        if isinstance(position, str):
+            levels = list(position)
+            if (
+                not levels
+                or any(level not in ("H", "L") for level in levels)
+                or len(levels) not in (count, count + 1)
+            ):
+                return [], False
+            return levels, len(levels) == count + 1
+        return [], False
+
+    def _render_pitch_graph(self, reading, position):
+        morae = self._split_mora(reading)
+        levels, has_boundary = self._pitch_levels(reading, position)
+        if not levels:
+            return ""
+
+        points = [
+            (14 + index * 28, 10 if level == "H" else 29)
+            for index, level in enumerate(levels)
         ]
+        width = max(48, len(points) * 28)
+        height = 56
+        coordinates = " ".join(
+            "{},{}".format(x, y) for x, y in points
+        )
+        label = html.escape("{} [{}]".format(reading, position), quote=True)
+        parts = [
+            '<svg class="ik-pitch-svg" role="img" aria-label="{}" '
+            'viewBox="0 0 {} {}" width="{}" height="{}">'.format(
+                label, width, height, width, height
+            ),
+            '<polyline class="ik-pitch-line" points="{}"/>'.format(coordinates),
+        ]
+        for index, (x, y) in enumerate(points):
+            is_boundary = has_boundary and index == len(morae)
+            parts.append(
+                '<circle class="ik-pitch-point{}" cx="{}" cy="{}" r="3"/>'.format(
+                    " ik-pitch-boundary" if is_boundary else "", x, y
+                )
+            )
+            if not is_boundary and index < len(morae):
+                parts.append(
+                    '<text class="ik-pitch-mora-label" x="{}" y="51" '
+                    'text-anchor="middle">{}</text>'.format(
+                        x, html.escape(morae[index])
+                    )
+                )
+        return "".join(parts) + "</svg>"
 
     def render_pitch_entry(self, entry):
         term = html.escape(str(entry.get("term") or ""))
-        reading = html.escape(str(entry.get("reading") or ""))
+        raw_reading = str(entry.get("reading") or "")
+        reading = html.escape(raw_reading)
         source = html.escape(str(entry.get("source") or ""))
         metadata = entry.get("tag_metadata") or {}
         variants = []
         for pitch in entry.get("pitches", []):
+            if not isinstance(pitch, dict):
+                continue
             position = pitch.get("position")
-            pattern = self._pitch_pattern(entry.get("reading"), position)
-            morae = self._split_mora(entry.get("reading"))
-            if isinstance(position, str):
-                morae = morae[:len(pattern)]
-            graph = "".join(
-                '<span class="ik-pitch-mora ik-pitch-{}">{}</span>'.format(
-                    "high" if level == "H" else "low",
-                    html.escape(morae[index] if index < len(morae) else level),
-                )
-                for index, level in enumerate(pattern)
-            )
-            notation = (
-                "[{}]".format(position)
-                if isinstance(position, int)
-                else html.escape(str(position))
-            )
-            if isinstance(position, int) and position == 0:
-                notation += " 平板"
+            graph = self._render_pitch_graph(raw_reading, position)
+            if not graph:
+                continue
+
             tag_html = "".join(
                 '<span class="ik-pitch-tag">{}</span>'.format(
                     html.escape(
@@ -126,6 +171,7 @@ class DictionaryEntryRenderer:
                     )
                 )
                 for name in pitch.get("tags", [])
+                if isinstance(name, str)
             )
             meta_parts = []
             if pitch.get("nasal") is not None:
@@ -139,8 +185,7 @@ class DictionaryEntryRenderer:
             )
             variants.append(
                 '<div class="ik-pitch-variant"><span class="ik-pitch-graph">'
-                + graph + '</span><span class="ik-pitch-notation">'
-                + html.escape(notation) + '</span>'
+                + graph + '</span>'
                 + ('<span class="ik-pitch-tags">' + tag_html + '</span>' if tag_html else "")
                 + meta_html + '</div>'
             )
