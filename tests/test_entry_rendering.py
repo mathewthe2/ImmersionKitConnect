@@ -125,6 +125,55 @@ def test_empty_results():
     print("Empty results: PASSED")
 
 
+
+def test_kanji_entry_and_tag_metadata_rendering():
+    renderer = DictionaryEntryRenderer()
+    result = renderer.render_lookup_results(
+        [],
+        kanji_results=[{
+            "character": "日",
+            "onyomi": ["ニチ", "ジツ"],
+            "kunyomi": ["ひ"],
+            "tags": ["grade:1"],
+            "tag_metadata": [{
+                "name": "grade:1",
+                "category": "index",
+                "notes": "常用漢字の学年",
+            }],
+            "meanings": ["day", "sun"],
+            "source": "Test Kanji",
+        }],
+    )
+    assert 'class="ik-kanji-entry"' in result
+    assert "日" in result
+    assert "ニチ" in result
+    assert "ひ" in result
+    assert "grade:1" in result
+    assert "常用漢字の学年" in result
+    assert "day" in result
+    assert "Test Kanji" in result
+
+
+def test_kanji_rendering_escapes_untrusted_text():
+    renderer = DictionaryEntryRenderer()
+    result = renderer.render_lookup_results(
+        [],
+        kanji_results=[{
+            "character": "<script>",
+            "onyomi": [],
+            "kunyomi": [],
+            "tags": ["<img>"],
+            "tag_metadata": [],
+            "meanings": ["<script>alert(1)</script>"],
+            "source": "Untrusted <source>",
+        }],
+    )
+    assert "<script>" not in result
+    assert "&lt;script&gt;" in result
+    assert "&lt;img&gt;" in result
+    assert "Untrusted &lt;source&gt;" in result
+
+
 if __name__ == "__main__":
     tests = [
         test_group_multiple_definitions,
@@ -132,6 +181,8 @@ if __name__ == "__main__":
         test_structured_content,
         test_html_escaping,
         test_empty_results,
+        test_kanji_entry_and_tag_metadata_rendering,
+        test_kanji_rendering_escapes_untrusted_text,
     ]
 
     for test in tests:
