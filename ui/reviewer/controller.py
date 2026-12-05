@@ -28,7 +28,7 @@ def _handle_js_message(handled, message, context):
         def show_linked_entry():
             popup = get_reviewer_popup()
             if popup.isVisible():
-                popup.lookup(word, animate=True)
+                popup.lookup(word)
 
         QTimer.singleShot(0, show_linked_entry)
         return (True, None)
