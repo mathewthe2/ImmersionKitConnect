@@ -280,8 +280,15 @@ class ReviewerDictionaryPopup(QDialog):
 
     def _render_lookup_body(self, word, language):
         try:
-            results = get_dictionary_service().lookup(word, language=language)
-            return render_lookup_results(results) if results else (
+            service = get_dictionary_service()
+            results = service.lookup(word, language=language)
+            kanji_results = service.lookup_kanji(word)
+            if results or kanji_results:
+                return render_lookup_results(
+                    results,
+                    kanji_results=kanji_results,
+                )
+            return (
                 "<p>No dictionary entries found for <strong>"
                 + html.escape(word) + "</strong>.</p>"
             )
