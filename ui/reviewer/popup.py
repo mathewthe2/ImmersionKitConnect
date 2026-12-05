@@ -96,6 +96,7 @@ class ReviewerDictionaryPopup(QDialog):
             "html,body{"
             f"color-scheme:{color_scheme};color:{foreground};"
             f"background:{background};"
+            "scroll-behavior:auto !important;"
             "}"
             "body{font-family:sans-serif;line-height:1.5;padding:8px 12px;margin:0;}"
             ".ik-dictionary,.ik-dictionary *{"
@@ -116,6 +117,14 @@ class ReviewerDictionaryPopup(QDialog):
         link_script = """
         <script>
         (function () {
+            // Each lookup is loaded as a fresh document. Reset both scroll
+            // containers immediately after it finishes loading; do not animate.
+            window.addEventListener("load", function () {
+                document.documentElement.scrollTop = 0;
+                if (document.body) document.body.scrollTop = 0;
+                window.scrollTo(0, 0);
+            }, { once: true });
+
             if (window.__ikDictionaryLinksInstalled) return;
             window.__ikDictionaryLinksInstalled = true;
 
