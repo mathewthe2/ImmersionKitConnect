@@ -64,6 +64,10 @@ def init_reviewer_lookup():
     if getattr(mw, "_immersionkitconnect_reviewer_hooks_installed", False):
         return
 
+    # Files referenced from /_addons/<package>/... must be explicitly
+    # exposed or Anki's local web server will not serve the JavaScript.
+    mw.addonManager.setWebExports(__name__, r"ui/reviewer/.*")
+
     gui_hooks.webview_will_set_content.append(
         _reviewer_webview_will_set_content
     )
