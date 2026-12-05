@@ -1,15 +1,25 @@
 from urllib.parse import unquote
 
 from aqt import gui_hooks, mw
+from aqt.browser.previewer import Previewer
 from aqt.qt import QPoint, QTimer
 from aqt.reviewer import Reviewer
 
 from .popup import close_reviewer_popup, get_reviewer_popup
 
 
+def _context_webview(context):
+    """Return the card WebView for review and browser preview contexts."""
+    if isinstance(context, Reviewer):
+        return context.web
+    if isinstance(context, Previewer):
+        return context._web
+    return None
+
+
 def _reviewer_webview_will_set_content(web_content, context):
-    """Load the selection listener into the reviewer's main WebView."""
-    if not isinstance(context, Reviewer):
+    """Load the selection listener into review and browser preview WebViews."""
+    if _context_webview(context) is None:
         return
 
     addon_package = mw.addonManager.addonFromModule(__name__)
@@ -37,7 +47,8 @@ def _handle_js_message(handled, message, context):
     if not isinstance(message, str) or not message.startswith(prefix):
         return handled
 
-    if not isinstance(context, Reviewer):
+    webview = _context_webview(context)
+    if webview is None:
         return handled
 
     try:
@@ -54,7 +65,7 @@ def _handle_js_message(handled, message, context):
     except (TypeError, ValueError):
         return (True, None)
 
-    global_position = context.web.mapToGlobal(QPoint(x, y))
+    global_position = webview.mapToGlobal(QPoint(x, y))
 
     def show_popup():
         popup = get_reviewer_popup()

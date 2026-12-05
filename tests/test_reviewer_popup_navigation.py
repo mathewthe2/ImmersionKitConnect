@@ -57,6 +57,23 @@ class ReviewerPopupNavigationTest(unittest.TestCase):
         self.assertIn("self._content_cache_limit = 64", popup_source)
         self.assertNotIn("popup-prefetch", controller_source)
 
+    def test_selection_popup_is_enabled_for_reviewer_and_previewer(self):
+        path = (
+            Path(__file__).resolve().parents[1]
+            / "ui"
+            / "reviewer"
+            / "controller.py"
+        )
+        source = path.read_text(encoding="utf-8")
+
+        self.assertIn("from aqt.browser.previewer import Previewer", source)
+        self.assertIn("def _context_webview(context):", source)
+        self.assertIn("if isinstance(context, Reviewer):", source)
+        self.assertIn("if isinstance(context, Previewer):", source)
+        self.assertIn("return context._web", source)
+        self.assertIn("webview = _context_webview(context)", source)
+        self.assertIn("web_content.js.append(", source)
+
     def test_controller_handles_popup_lookup_messages(self):
         path = (
             Path(__file__).resolve().parents[1]
