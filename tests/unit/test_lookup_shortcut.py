@@ -14,6 +14,7 @@ class LookupShortcutTest(unittest.TestCase):
             source,
         )
         self.assertIn("mw._immersionkitconnect_lookup_action = lookup_action", source)
+        self.assertIn('QAction("Look up word", menu)', source)
 
     def test_settings_exposes_a_clearable_shortcut_editor(self):
         source = (ROOT / "ui" / "settings" / "dialog.py").read_text(
@@ -22,6 +23,7 @@ class LookupShortcutTest(unittest.TestCase):
         self.assertIn("QKeySequenceEdit", source)
         self.assertIn("keySequenceChanged.connect", source)
         self.assertIn("set_lookup_shortcut(", source)
+        self.assertIn("clear_lookup_shortcut_button.clicked.connect", source)
         self.assertIn("QKeySequence(get_lookup_shortcut())", source)
 
     def test_shortcut_is_stored_in_the_active_settings_profile(self):
