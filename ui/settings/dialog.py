@@ -73,7 +73,19 @@ class ImmersionKitSettings(QDialog):
             "Set a keyboard shortcut to open the Look up word window. "
             "Clear the field to disable the shortcut."
         )
-        general_layout.addWidget(self.lookup_shortcut_edit)
+        shortcut_row = QHBoxLayout()
+        shortcut_row.addWidget(self.lookup_shortcut_edit, 1)
+        self.clear_lookup_shortcut_button = QPushButton(
+            "Clear", general_tab
+        )
+        self.clear_lookup_shortcut_button.setToolTip(
+            "Remove the keyboard shortcut."
+        )
+        self.clear_lookup_shortcut_button.clicked.connect(
+            lambda: self.lookup_shortcut_edit.setKeySequence(QKeySequence())
+        )
+        shortcut_row.addWidget(self.clear_lookup_shortcut_button)
+        general_layout.addLayout(shortcut_row)
         general_layout.addWidget(QLabel(
             "Click the field and press the shortcut you want to use."
         ))
