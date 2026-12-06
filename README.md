@@ -41,17 +41,3 @@ also shown in both lookup surfaces.
 Re-importing the same archive path reuses the existing installed source instead
 of inserting a second copy. If the archive contents change, remove the existing
 source before importing it again.
-
-## Tests
-
-Run tests from the add-ons directory:
-
-```bash
-python -m immersionkitconnect.tests.test_importer
-python -m immersionkitconnect.tests.test_deinflection
-python -m immersionkitconnect.tests.test_database_paths
-python -m immersionkitconnect.tests.test_reviewer_javascript
-python -m immersionkitconnect.tests.test_dictionary_preview /path/to/dictionary.zip 彼女
-python -m immersionkitconnect.tests.test_entry_rendering
-python -m immersionkitconnect.tests.test_dictionary_resources
-```
