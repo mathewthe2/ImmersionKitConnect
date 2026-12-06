@@ -5,7 +5,7 @@ from urllib.parse import parse_qs, urlparse
 
 from aqt import mw
 from aqt.qt import (
-    QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QPoint,
+    QDialog, QFrame, QHBoxLayout, QLabel, QPoint,
     QApplication, QEvent, QPushButton, QTimer, QVBoxLayout, QWidget, Qt,
 )
 from aqt.theme import theme_manager
@@ -13,7 +13,6 @@ from aqt.webview import AnkiWebView
 
 from ...dictionaries.rendering import render_lookup_results
 from ...dictionaries.runtime import get_dictionary_service
-from ...language.deinflect import DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES
 from ..settings.preferences import get_show_dictionary_names
 
 
@@ -94,7 +93,6 @@ class ReviewerDictionaryPopup(QDialog):
         self.resize(500, 320)
 
         self._current_word = ""
-        self._language = DEFAULT_LANGUAGE
         self._history = []
         self._history_index = -1
         self._last_position = None
@@ -138,16 +136,6 @@ class ReviewerDictionaryPopup(QDialog):
         self.title_label = QLabel("Dictionary", header)
         self.title_label.setObjectName("ik-popup-title")
         header_layout.addWidget(self.title_label, 1)
-
-        self.language_select = QComboBox(header)
-        for code, label in SUPPORTED_LANGUAGES:
-            self.language_select.addItem(code.upper(), code)
-        language_index = self.language_select.findData(self._language)
-        if language_index >= 0:
-            self.language_select.setCurrentIndex(language_index)
-        self.language_select.currentIndexChanged.connect(self._on_language_changed)
-        self.language_select.setToolTip("Lookup language")
-        header_layout.addWidget(self.language_select)
 
         close_button = QPushButton("×", header)
         close_button.setToolTip("Close")
@@ -251,12 +239,6 @@ class ReviewerDictionaryPopup(QDialog):
             handle.setGeometry(*geometry)
             handle.raise_()
 
-    def _on_language_changed(self, *_):
-        if self._current_word:
-            language = self.language_select.currentData() or DEFAULT_LANGUAGE
-            if language != self._language:
-                self.lookup(self._current_word, language=language)
-
     def _document(self, body):
         if theme_manager.night_mode:
             background, foreground = "#2b2b2b", "#eeeeee"
@@ -342,43 +324,32 @@ class ReviewerDictionaryPopup(QDialog):
             + "</head><body>" + body + "</body></html>"
         )
 
-    def lookup(
-        self, word, global_position=None, add_history=True, language=None
-    ):
+    def lookup(self, word, global_position=None, add_history=True):
         word = str(word or "").strip()
         if not word:
             return
 
-        language = language or self._language or DEFAULT_LANGUAGE
         if add_history:
             self._history = self._history[:self._history_index + 1]
-            history_item = (word, language)
-            if not self._history or self._history[-1] != history_item:
-                self._history.append(history_item)
+            if not self._history or self._history[-1] != word:
+                self._history.append(word)
             self._history_index = len(self._history) - 1
 
         self._current_word = word
-        self._language = language
         self.title_label.setText(word)
-        language_index = self.language_select.findData(language)
-        if language_index >= 0 and language_index != self.language_select.currentIndex():
-            self.language_select.blockSignals(True)
-            self.language_select.setCurrentIndex(language_index)
-            self.language_select.blockSignals(False)
-
         if global_position is not None:
             self._last_position = global_position
 
-        cache_key = (language, word)
+        cache_key = word
         body = self._content_cache.get(cache_key)
         if body is not None:
             self._content_cache.move_to_end(cache_key)
         else:
-            body = self._render_lookup_body(word, language)
+            body = self._render_lookup_body(word)
             self._cache_content(cache_key, body)
 
         self.webview.setHtml(self._document(body))
-        self._schedule_link_prefetch(body, word, language)
+        self._schedule_link_prefetch(body, word)
 
         QTimer.singleShot(100, self._reset_scroll_position)
         QTimer.singleShot(250, self._reset_scroll_position)
@@ -390,12 +361,12 @@ class ReviewerDictionaryPopup(QDialog):
         self.show()
         self.raise_()
 
-    def _render_lookup_body(self, word, language):
+    def _render_lookup_body(self, word):
         try:
             service = get_dictionary_service()
-            results = service.lookup(word, language=language)
+            results = service.lookup_all(word)
             kanji_results = service.lookup_kanji(word)
-            pitch_results = service.lookup_pitch_accents(word, language=language)
+            pitch_results = service.lookup_pitch_accents_all(word)
             if results or kanji_results or pitch_results:
                 return render_lookup_results(
                     results,
@@ -419,15 +390,15 @@ class ReviewerDictionaryPopup(QDialog):
         while len(self._content_cache) > self._content_cache_limit:
             self._content_cache.popitem(last=False)
 
-    def prefetch(self, word, language):
-        """Render a linked entry in the current language into the cache."""
+    def prefetch(self, word):
+        """Render a linked entry into the cache."""
         word = str(word or "").strip()
-        key = (language, word)
+        key = word
         if not word or len(word) > 80 or key in self._content_cache:
             return
-        self._cache_content(key, self._render_lookup_body(word, language))
+        self._cache_content(key, self._render_lookup_body(word))
 
-    def _schedule_link_prefetch(self, body, current_word, language):
+    def _schedule_link_prefetch(self, body, current_word):
         parser = _DictionaryLinkParser()
         try:
             parser.feed(body)
@@ -439,19 +410,19 @@ class ReviewerDictionaryPopup(QDialog):
         generation = self._prefetch_generation
         self._prefetch_queue = [
             word for word in parser.words
-            if word != current_word and (language, word) not in self._content_cache
+            if word != current_word and word not in self._content_cache
         ][:32]
         if self._prefetch_queue:
             QTimer.singleShot(
-                0, lambda: self._prefetch_next(generation, language)
+                0, lambda: self._prefetch_next(generation)
             )
 
-    def _prefetch_next(self, generation, language):
+    def _prefetch_next(self, generation):
         if generation != self._prefetch_generation or not self._prefetch_queue:
             return
 
         word = self._prefetch_queue.pop(0)
-        self.prefetch(word, language)
+        self.prefetch(word)
         if self._prefetch_queue:
             QTimer.singleShot(
                 0, lambda: self._prefetch_next(generation, language)
@@ -486,13 +457,8 @@ class ReviewerDictionaryPopup(QDialog):
         self._show_history_entry()
 
     def _show_history_entry(self):
-        word, language = self._history[self._history_index]
-        self.lookup(
-            word,
-            global_position=self._last_position,
-            add_history=False,
-            language=language,
-        )
+        word = self._history[self._history_index]
+        self.lookup(word, global_position=self._last_position, add_history=False)
 
     def _update_navigation_buttons(self):
         self.back_button.setEnabled(self._history_index > 0)

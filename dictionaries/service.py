@@ -1,6 +1,6 @@
 import os
 
-from ..language.deinflect import DEFAULT_LANGUAGE, LanguageDeinflector
+from ..language.deinflect import DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES, LanguageDeinflector
 
 
 class DictionaryService:
@@ -107,6 +107,27 @@ class DictionaryService:
         )
         return list(dict.fromkeys(results + prefix_results))
 
+    def lookup_all(self, word):
+        """Search candidate forms from every supported language."""
+        value = str(word or "").strip()
+        if not value:
+            return []
+        candidates = []
+        for code, _label in SUPPORTED_LANGUAGES:
+            candidates.extend(self.deinflector.candidate_forms(code, value))
+        results = self.repository.lookup_many(candidates)
+        prefixes = self._lookup_japanese_substrings(value, self.repository.lookup_many)
+        return list(dict.fromkeys(results + prefixes))
+
+    def lookup_pitch_accents_all(self, word):
+        value = str(word or "").strip()
+        if not value:
+            return []
+        candidates = self.deinflector.candidate_forms("ja", value)
+        rows = self.repository.lookup_pitch_accents(candidates)
+        rows.extend(self._lookup_japanese_substrings(value, self.repository.lookup_pitch_accents))
+        return self._format_pitch_accent_rows(list(dict.fromkeys(rows)))
+
     def lookup_pitch_accents(self, word, language=DEFAULT_LANGUAGE):
         code = self.deinflector.normalize_language(language or DEFAULT_LANGUAGE)
         candidates = self.deinflector.candidate_forms(code, word)
@@ -116,6 +137,9 @@ class DictionaryService:
                 word, self.repository.lookup_pitch_accents
             )
             rows = list(dict.fromkeys(rows + prefix_rows))
+        return self._format_pitch_accent_rows(rows)
+
+    def _format_pitch_accent_rows(self, rows):
         results = []
         for term, reading, pitches_json, source, source_id in rows:
             pitches = json_load(pitches_json)
