@@ -7,6 +7,7 @@ from immersionkitconnect.dictionaries.service import DictionaryService
 from immersionkitconnect.language.deinflect import (
     LanguageDeinflector,
     candidate_forms,
+    pick_seed,
 )
 
 
@@ -55,6 +56,16 @@ class LanguageDeinflectionTest(unittest.TestCase):
             ["surface", "base", "other"],
         )
 
+    def test_pick_seed_chooses_longest_japanese_token(self):
+        self.assertEqual(pick_seed("ja", "短い 食べました 長"), "食べました")
+
+    def test_pick_seed_chooses_longest_korean_token(self):
+        self.assertEqual(pick_seed("ko", "짧은 긴단어"), "긴단어")
+
+    def test_candidate_forms_deinflect_longest_korean_token(self):
+        self.assertEqual(candidate_forms("ko", "짧은 먹어요")[0], "먹어요")
+        self.assertIn("먹다", candidate_forms("ko", "짧은 먹어요"))
+
 
 class DictionaryLookupDeinflectionIntegrationTest(unittest.TestCase):
     def setUp(self):
@@ -66,6 +77,8 @@ class DictionaryLookupDeinflectionIntegrationTest(unittest.TestCase):
             self.source_id,
             [
                 {"term": "食べる", "reading": "たべる", "definition_json": "[]"},
+                {"term": "図書館", "reading": "としょかん", "definition_json": "[]"},
+                {"term": "図", "reading": "ず", "definition_json": "[]"},
                 {"term": "go", "reading": "", "definition_json": "[]"},
                 {"term": "child", "reading": "", "definition_json": "[]"},
                 {"term": "먹다", "reading": "", "definition_json": "[]"},
@@ -96,6 +109,21 @@ class DictionaryLookupDeinflectionIntegrationTest(unittest.TestCase):
         results = self.service.lookup("먹어요", language="ko")
         self.assertTrue(results)
         self.assertEqual(results[0][0], "먹다")
+
+    def test_lookup_uses_longest_korean_token_from_phrase(self):
+        results = self.service.lookup("짧은 먹어요", language="ko")
+        self.assertTrue(results)
+        self.assertEqual(results[0][0], "먹다")
+
+    def test_japanese_lookup_uses_longest_prefix_from_first_character(self):
+        results = self.service.lookup("図書館へ行った", language="ja")
+        self.assertEqual([result[0] for result in results], ["図書館", "図"])
+
+    def test_japanese_lookup_does_not_skip_ahead_to_a_later_dictionary_term(self):
+        # 図書館 exists in the fixture, but it must not be returned when the
+        # selected text starts with unrelated characters.
+        results = self.service.lookup("昨日図書館へ行った", language="ja")
+        self.assertEqual(results, [])
 
     def test_existing_lookup_defaults_to_japanese(self):
         results = self.service.lookup("食べました")

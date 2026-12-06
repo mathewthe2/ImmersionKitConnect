@@ -1,9 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Language-specific deinflection providers.
+"""Language-specific deinflection providers and search seed selection.
 
 Each provider accepts a surface form and returns an ordered iterable of
-possible dictionary forms. Adding a language does not require changing lookup.
+possible dictionary forms. Search seed selection trims pasted or selected
+phrases to the longest token in the selected language before deinflection.
 """
+
+import re
 
 from . import en, ja, ko
 
@@ -19,6 +22,41 @@ _DEFAULT_PROVIDERS = {
     "en": en.candidates,
     "ko": ko.candidates,
 }
+
+_WORD_RE = {
+    "ja": re.compile(
+        r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff"
+        r"\uf900-\ufaff\U00020000-\U0002ebef]+"
+    ),
+    "ko": re.compile(
+        r"[\u1100-\u11ff\u3130-\u318f\ua960-\ua97f"
+        r"\uac00-\ud7a3\ud7b0-\ud7ff]+"
+    ),
+}
+
+
+def _pick_script_word(language, text):
+    pattern = _WORD_RE.get(language)
+    if pattern is None:
+        return ""
+    words = [match.group(0) for match in pattern.finditer(text or "")]
+    if not words:
+        return ""
+    return max(words, key=len)
+
+
+def pick_seed(language, text):
+    """Choose the longest searchable token from text for a language."""
+    value = str(text or "").strip()
+    if not value:
+        return ""
+
+    code = LanguageDeinflector.normalize_language(language or DEFAULT_LANGUAGE)
+    if code == "en":
+        return en.pick_word(value) or value
+    if code in _WORD_RE:
+        return _pick_script_word(code, value)
+    return value
 
 
 class LanguageDeinflector:
@@ -48,6 +86,10 @@ class LanguageDeinflector:
             return []
 
         code = self.normalize_language(language or DEFAULT_LANGUAGE)
+        value = pick_seed(code, value)
+        if not value:
+            return []
+
         provider = self._providers.get(code)
         if provider is None:
             return [value]
