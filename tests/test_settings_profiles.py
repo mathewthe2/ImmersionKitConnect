@@ -1,6 +1,8 @@
+import importlib.util
 import sys
 import types
 import unittest
+from pathlib import Path
 
 
 class _AddonManager:
@@ -24,13 +26,12 @@ class SettingsProfilesTest(unittest.TestCase):
         self.previous_aqt = sys.modules.get("aqt")
         sys.modules["aqt"] = aqt
 
-        for module in ("immersionkitconnect.ui.settings.profiles",):
-            sys.modules.pop(module, None)
-        from immersionkitconnect.ui.settings import profiles
-        self.profiles = profiles
+        path = Path(__file__).resolve().parents[1] / "ui" / "settings" / "profiles.py"
+        spec = importlib.util.spec_from_file_location("settings_profiles_under_test", path)
+        self.profiles = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.profiles)
 
     def tearDown(self):
-        sys.modules.pop("immersionkitconnect.ui.settings.profiles", None)
         if self.previous_aqt is None:
             sys.modules.pop("aqt", None)
         else:
