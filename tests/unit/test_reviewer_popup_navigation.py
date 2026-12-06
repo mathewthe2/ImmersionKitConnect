@@ -5,7 +5,7 @@ from pathlib import Path
 class ReviewerPopupNavigationTest(unittest.TestCase):
     def test_popup_intercepts_relative_dictionary_links(self):
         path = (
-            Path(__file__).resolve().parents[1]
+            Path(__file__).resolve().parents[2]
             / "ui"
             / "reviewer"
             / "popup.py"
@@ -19,7 +19,7 @@ class ReviewerPopupNavigationTest(unittest.TestCase):
 
     def test_popup_has_back_forward_history(self):
         path = (
-            Path(__file__).resolve().parents[1]
+            Path(__file__).resolve().parents[2]
             / "ui"
             / "reviewer"
             / "popup.py"
@@ -34,14 +34,14 @@ class ReviewerPopupNavigationTest(unittest.TestCase):
 
     def test_popup_prefetches_link_targets_and_uses_bounded_cache(self):
         popup_path = (
-            Path(__file__).resolve().parents[1]
+            Path(__file__).resolve().parents[2]
             / "ui"
             / "reviewer"
             / "popup.py"
         )
         popup_source = popup_path.read_text(encoding="utf-8")
         controller_path = (
-            Path(__file__).resolve().parents[1]
+            Path(__file__).resolve().parents[2]
             / "ui"
             / "reviewer"
             / "controller.py"
@@ -59,7 +59,7 @@ class ReviewerPopupNavigationTest(unittest.TestCase):
 
     def test_selection_popup_is_enabled_for_reviewer_and_previewer(self):
         path = (
-            Path(__file__).resolve().parents[1]
+            Path(__file__).resolve().parents[2]
             / "ui"
             / "reviewer"
             / "controller.py"
@@ -76,7 +76,7 @@ class ReviewerPopupNavigationTest(unittest.TestCase):
 
     def test_controller_handles_popup_lookup_messages(self):
         path = (
-            Path(__file__).resolve().parents[1]
+            Path(__file__).resolve().parents[2]
             / "ui"
             / "reviewer"
             / "controller.py"
