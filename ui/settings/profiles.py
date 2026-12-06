@@ -51,9 +51,12 @@ def _normalized_config(config):
 
     config[PROFILES_KEY] = profiles
     config[ACTIVE_PROFILE_KEY] = active
-    # Keep the structural profile keys in the saved config. Only legacy
-    # preference values remain at the root during migration; profile-aware
-    # readers ignore them once the nested profile data exists.
+    # Remove legacy top-level preferences after migrating them into Default,
+    # while preserving the structural profile keys required by all readers.
+    default_settings = profiles.get(DEFAULT_PROFILE, {})
+    for key in list(config):
+        if key not in _RESERVED_KEYS and key in default_settings:
+            config.pop(key, None)
     return config
 
 
