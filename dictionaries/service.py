@@ -85,32 +85,37 @@ class DictionaryService:
         # Bound the scan to avoid an unexpectedly expensive lookup on pasted
         # paragraphs. The original whole-input lookup is attempted beforehand.
         max_length = min(end, 32)
+        collected = []
         for length in range(max_length, 0, -1):
             surface = text[:length]
             candidates = self.deinflector.candidate_forms("ja", surface)
             results = lookup(candidates)
             if results:
-                return results
-        return []
+                # Keep matches from every prefix, longest first, while
+                # suppressing duplicate dictionary rows.
+                collected.extend(results)
+        return list(dict.fromkeys(collected))
 
     def lookup(self, word, language=DEFAULT_LANGUAGE):
         code = self.deinflector.normalize_language(language or DEFAULT_LANGUAGE)
         candidates = self.deinflector.candidate_forms(code, word)
         results = self.repository.lookup_many(candidates)
-        if results or code != "ja":
+        if code != "ja":
             return results
-        return self._lookup_japanese_substrings(
+        prefix_results = self._lookup_japanese_substrings(
             word, self.repository.lookup_many
         )
+        return list(dict.fromkeys(results + prefix_results))
 
     def lookup_pitch_accents(self, word, language=DEFAULT_LANGUAGE):
         code = self.deinflector.normalize_language(language or DEFAULT_LANGUAGE)
         candidates = self.deinflector.candidate_forms(code, word)
         rows = self.repository.lookup_pitch_accents(candidates)
-        if not rows and code == "ja":
-            rows = self._lookup_japanese_substrings(
+        if code == "ja":
+            prefix_rows = self._lookup_japanese_substrings(
                 word, self.repository.lookup_pitch_accents
             )
+            rows = list(dict.fromkeys(rows + prefix_rows))
         results = []
         for term, reading, pitches_json, source, source_id in rows:
             pitches = json_load(pitches_json)
