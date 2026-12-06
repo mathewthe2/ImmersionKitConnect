@@ -5,6 +5,7 @@ from aqt.qt import (
     QDialog, QLabel, QLineEdit, QPushButton, QVBoxLayout,
 )
 from aqt.webview import AnkiWebView
+from ...dictionaries.rendering.theme import get_dictionary_theme_css
 
 from ...dictionaries.rendering import render_lookup_results
 from ...dictionaries.runtime import get_dictionary_service
@@ -47,8 +48,8 @@ class DictionaryLookupDialog(QDialog):
             "<meta charset='utf-8'>"
             "<meta name='viewport' content='width=device-width, initial-scale=1'>"
             "<style>"
-            "body{font-family:sans-serif;line-height:1.6;padding:12px;"
-            "color:var(--text);background:var(--canvas);}"
+            + get_dictionary_theme_css()
+            + "body{font-family:sans-serif;line-height:1.6;padding:12px;margin:0;}"
             "</style></head><body>"
             + body
             + "</body></html>"

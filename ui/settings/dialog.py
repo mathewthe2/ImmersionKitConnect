@@ -11,10 +11,18 @@ from aqt.qt import (
     QComboBox,
     QInputDialog,
     QMessageBox,
+    QKeySequence,
+    QKeySequenceEdit,
 )
 
 from .dictionaries import DictionariesTab
-from .preferences import get_show_dictionary_names, set_show_dictionary_names
+from .preferences import (
+    apply_lookup_shortcut,
+    get_lookup_shortcut,
+    get_show_dictionary_names,
+    set_lookup_shortcut,
+    set_show_dictionary_names,
+)
 from .profiles import (
     create_profile,
     get_active_profile,
@@ -58,6 +66,32 @@ class ImmersionKitSettings(QDialog):
             "Each settings profile has its own enabled dictionaries and "
             "dictionary order. Dictionary files are stored per Anki profile."
         ))
+
+        general_layout.addWidget(QLabel("Look up word shortcut"))
+        self.lookup_shortcut_edit = QKeySequenceEdit(general_tab)
+        self.lookup_shortcut_edit.setToolTip(
+            "Set a keyboard shortcut to open the Look up word window. "
+            "Clear the field to disable the shortcut."
+        )
+        shortcut_row = QHBoxLayout()
+        shortcut_row.addWidget(self.lookup_shortcut_edit, 1)
+        self.clear_lookup_shortcut_button = QPushButton(
+            "Clear", general_tab
+        )
+        self.clear_lookup_shortcut_button.setToolTip(
+            "Remove the keyboard shortcut."
+        )
+        self.clear_lookup_shortcut_button.clicked.connect(
+            lambda: self.lookup_shortcut_edit.setKeySequence(QKeySequence())
+        )
+        shortcut_row.addWidget(self.clear_lookup_shortcut_button)
+        general_layout.addLayout(shortcut_row)
+        general_layout.addWidget(QLabel(
+            "Click the field and press the shortcut you want to use."
+        ))
+        self.lookup_shortcut_edit.keySequenceChanged.connect(
+            self._save_lookup_shortcut
+        )
         general_layout.addStretch()
         self.tabs.addTab(general_tab, "General")
 
@@ -118,11 +152,22 @@ class ImmersionKitSettings(QDialog):
         self.show_dictionary_names.blockSignals(True)
         self.show_dictionary_names.setChecked(get_show_dictionary_names())
         self.show_dictionary_names.blockSignals(False)
+        self.lookup_shortcut_edit.blockSignals(True)
+        self.lookup_shortcut_edit.setKeySequence(
+            QKeySequence(get_lookup_shortcut())
+        )
+        self.lookup_shortcut_edit.blockSignals(False)
+
+    def _save_lookup_shortcut(self, sequence):
+        set_lookup_shortcut(
+            sequence.toString(QKeySequence.SequenceFormat.PortableText)
+        )
 
     def _switch_profile(self, name):
         if not name or name == get_active_profile():
             return
         set_active_profile(name)
+        apply_lookup_shortcut()
         self._refresh_appearance_controls()
         self.dictionaries_tab.refresh()
         popup = getattr(mw, "_immersionkitconnect_reviewer_popup", None)
@@ -180,6 +225,7 @@ class ImmersionKitSettings(QDialog):
             QMessageBox.warning(self, "Remove Profile", str(error))
             return
         self._refresh_profiles(active)
+        apply_lookup_shortcut()
         self._refresh_appearance_controls()
         self.dictionaries_tab.refresh()
         popup = getattr(mw, "_immersionkitconnect_reviewer_popup", None)
