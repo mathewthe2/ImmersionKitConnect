@@ -61,6 +61,21 @@ class ReviewerPopupNavigationTest(unittest.TestCase):
         self.assertIn("webview = _context_webview(context)", self.controller_source)
         self.assertIn("web_content.js.append(", self.controller_source)
 
+    def test_selection_popup_uses_originating_top_level_window_as_owner(self):
+        self.assertIn("popup_parent = webview.window()", self.controller_source)
+        self.assertIn("get_reviewer_popup(parent=popup_parent)", self.controller_source)
+        self.assertIn("def set_owner(self, parent):", self.popup_source)
+        self.assertIn("self.setParent(parent, self._popup_window_flags)", self.popup_source)
+        self.assertIn("def get_reviewer_popup(parent=None):", self.popup_source)
+
+    def test_context_menu_lookup_keeps_preview_window_as_popup_owner(self):
+        self.assertIn(
+            "def _show_selected_text_lookup(word, source_webview=None):",
+            self.controller_source,
+        )
+        self.assertIn("source_webview.window()", self.controller_source)
+        self.assertIn("_show_selected_text_lookup(word, source)", self.controller_source)
+
     def test_controller_handles_popup_lookup_messages(self):
         self.assertIn(
             "immersionkitconnect:popup-lookup:",
