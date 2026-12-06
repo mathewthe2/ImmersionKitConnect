@@ -132,7 +132,7 @@ class DictionaryRepository:
                 ORDER BY source_priority, match_position, entry_id
                 LIMIT ?
             )
-            ORDER BY match_position, source_priority, entry_id
+            ORDER BY source_priority, match_position, entry_id
         """.format(values_sql=values_sql)
         return self.db.execute(query, candidates + [int(limit)]).fetchall()
 
