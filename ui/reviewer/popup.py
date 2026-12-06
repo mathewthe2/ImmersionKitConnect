@@ -425,7 +425,7 @@ class ReviewerDictionaryPopup(QDialog):
         self.prefetch(word)
         if self._prefetch_queue:
             QTimer.singleShot(
-                0, lambda: self._prefetch_next(generation, language)
+                0, lambda: self._prefetch_next(generation)
             )
 
     def _reset_scroll_position(self):
