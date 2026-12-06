@@ -19,7 +19,7 @@ def set_show_dictionary_names(enabled):
 def sync_dictionary_preferences(service):
     """Project the active add-on profile's dictionary choices into SQLite."""
     installed = service.repository.db.execute(
-        "SELECT id, title, path, enabled, priority FROM source"
+        "SELECT id, title, path, enabled, priority FROM source ORDER BY id"
     ).fetchall()
     stored = get_setting(DICTIONARY_PREFERENCES_KEY)
     if not isinstance(stored, dict):
@@ -30,7 +30,7 @@ def sync_dictionary_preferences(service):
         key = str(path)
         value = stored.get(key)
         if not isinstance(value, dict):
-            value = {"enabled": bool(enabled), "order": int(priority)}
+            value = {"enabled": bool(enabled), "order": len(preferences)}
         try:
             order = int(value.get("order", priority))
         except (TypeError, ValueError):
