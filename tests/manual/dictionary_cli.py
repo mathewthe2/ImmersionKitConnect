@@ -35,7 +35,7 @@ def main():
     with tempfile.TemporaryDirectory() as temp_dir:
         database_path = os.path.join(
             temp_dir,
-            "test_dictionaries.db",
+            "test_dictionaries.sqlite3",
         )
 
         print("=" * 60)
