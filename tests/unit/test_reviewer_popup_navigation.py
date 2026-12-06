@@ -76,6 +76,12 @@ class ReviewerPopupNavigationTest(unittest.TestCase):
         self.assertIn("source_webview.window()", self.controller_source)
         self.assertIn("_show_selected_text_lookup(word, source)", self.controller_source)
 
+    def test_popup_singleton_is_cleared_when_qt_destroys_popup(self):
+        self.assertIn("def _clear_reviewer_popup(popup):", self.popup_source)
+        self.assertIn('popup.destroyed.connect(', self.popup_source)
+        self.assertIn("_clear_reviewer_popup(destroyed_popup)", self.popup_source)
+        self.assertIn("delattr(mw, \"_immersionkitconnect_reviewer_popup\")", self.popup_source)
+
     def test_controller_handles_popup_lookup_messages(self):
         self.assertIn(
             "immersionkitconnect:popup-lookup:",
