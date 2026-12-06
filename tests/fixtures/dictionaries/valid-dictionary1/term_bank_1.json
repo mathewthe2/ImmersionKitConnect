@@ -1,0 +1,7 @@
+[
+ ["打","だ","n","n",1,["da definition 1","da definition 2"],1,"E1"],
+ ["打つ","うつ","vt","v5",10,["utsu definition 1","utsu definition 2"],3,"P E1"],
+ ["打ち込む","うちこむ","vt","v5",10,["uchikomu definition 1","uchikomu definition 2"],4,"P E1"],
+ ["画像","がぞう","n","n",1,["gazou definition 1"],5,"P E1"],
+ ["読む","よむ","vt","v5",100,["to read"],6,"P E1"]
+]
