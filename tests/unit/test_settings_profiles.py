@@ -5,6 +5,9 @@ import unittest
 from pathlib import Path
 
 
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+
 class _AddonManager:
     def __init__(self, config=None):
         self.config = config or {}
@@ -26,8 +29,11 @@ class SettingsProfilesTest(unittest.TestCase):
         self.previous_aqt = sys.modules.get("aqt")
         sys.modules["aqt"] = aqt
 
-        path = Path(__file__).resolve().parents[1] / "ui" / "settings" / "profiles.py"
-        spec = importlib.util.spec_from_file_location("settings_profiles_under_test", path)
+        profiles_path = PROJECT_ROOT / "ui" / "settings" / "profiles.py"
+        spec = importlib.util.spec_from_file_location(
+            "settings_profiles_under_test",
+            profiles_path,
+        )
         self.profiles = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.profiles)
 
