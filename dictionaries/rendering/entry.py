@@ -5,42 +5,97 @@ from .structured_content import StructuredContentRenderer
 
 
 ENTRY_CSS = """
-.ik-dictionary { font-family: sans-serif; line-height: 1.6; color: #222; }
+.ik-dictionary {
+    font-family: sans-serif;
+    line-height: 1.6;
+    color: var(--ik-text, #222);
+}
 .ik-entry, .ik-kanji-entry {
-    padding: 12px; margin-bottom: 16px; border-bottom: 1px solid #ddd;
+    padding: 12px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--ik-border, #ddd);
 }
 .ik-entry-header, .ik-kanji-header { margin-bottom: 10px; }
 .ik-term { font-size: 1.5em; font-weight: bold; }
-.ik-reading { margin-left: 8px; color: #777; font-size: 0.95em; }
-.ik-source { color: #888; font-size: 0.8em; margin-top: 4px; }
+.ik-reading {
+    margin-left: 8px;
+    color: var(--ik-muted, #777);
+    font-size: 0.95em;
+}
+.ik-source {
+    color: var(--ik-muted, #888);
+    font-size: 0.8em;
+    margin-top: 4px;
+}
 .ik-definitions, .ik-kanji-meanings { margin-top: 8px; }
 .ik-definition, .ik-kanji-meaning { margin: 8px 0; }
-.ik-definition + .ik-definition { padding-top: 8px; border-top: 1px solid #eee; }
+.ik-definition + .ik-definition {
+    padding-top: 8px;
+    border-top: 1px solid var(--ik-border, #eee);
+}
 .ik-definition ul, .ik-definition ol { padding-left: 24px; }
 .ik-definition img { max-width: 100%; height: auto; }
 .ik-definition audio { display: block; margin: 6px 0; }
 .ik-kanji-readings, .ik-kanji-tags { margin: 6px 0; }
-.ik-kanji-label { color: #777; font-size: 0.85em; margin-right: 6px; }
-.ik-kanji-tag { display: inline-block; margin: 2px 5px 2px 0; padding: 1px 6px;
-    border: 1px solid #bbb; border-radius: 4px; font-size: 0.85em; }
-.ik-kanji-tag-notes { color: #777; margin-left: 4px; }
+.ik-kanji-label {
+    color: var(--ik-muted, #777);
+    font-size: 0.85em;
+    margin-right: 6px;
+}
+.ik-kanji-tag {
+    display: inline-block;
+    margin: 2px 5px 2px 0;
+    padding: 1px 6px;
+    border: 1px solid var(--ik-tag-border, #bbb);
+    border-radius: 4px;
+    font-size: 0.85em;
+}
+.ik-kanji-tag-notes { color: var(--ik-muted, #777); margin-left: 4px; }
 .ik-pitch-block { margin: 4px 0 8px; }
-.ik-pitch-source { color: #888; font-size: .75em; margin-bottom: 2px; }
-.ik-pitch-variants { display: flex; flex-direction: row; flex-wrap: nowrap;
-    align-items: flex-start; gap: 14px; max-width: 100%; overflow-x: auto;
-    overflow-y: hidden; padding: 3px 2px 8px; scrollbar-width: thin; }
-.ik-pitch-variant { display: flex; flex: 0 0 auto; flex-direction: column;
-    align-items: center; gap: 2px; margin: 0; }
+.ik-pitch-source {
+    color: var(--ik-muted, #888);
+    font-size: .75em;
+    margin-bottom: 2px;
+}
+.ik-pitch-variants {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    gap: 14px;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 3px 2px 8px;
+    scrollbar-width: thin;
+}
+.ik-pitch-variant {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    margin: 0;
+}
 .ik-pitch-graph { display: inline-block; max-width: none; vertical-align: middle; }
 .ik-pitch-graph svg { display: block; height: 44px; overflow: visible; }
 .ik-pitch-line { fill: none; stroke: currentColor; stroke-width: 2; }
 .ik-pitch-point { fill: currentColor; stroke: currentColor; stroke-width: 1; }
-.ik-pitch-boundary { fill: var(--bg, white); }
+.ik-pitch-boundary { fill: var(--ik-background, white); }
 .ik-pitch-mora-label { fill: currentColor; font-size: 14px; font-weight: 600; }
 .ik-pitch-tags { font-size: .85em; text-align: center; }
-.ik-pitch-tag { display: inline-block; border: 1px solid #bbb; border-radius: 4px;
-    padding: 0 5px; margin: 1px 3px 1px 0; }
-.ik-pitch-meta { font-size: .8em; color: #777; text-align: center; }
+.ik-pitch-tag {
+    display: inline-block;
+    border: 1px solid var(--ik-tag-border, #bbb);
+    border-radius: 4px;
+    padding: 0 5px;
+    margin: 1px 3px 1px 0;
+}
+.ik-pitch-meta {
+    font-size: .8em;
+    color: var(--ik-muted, #777);
+    text-align: center;
+}
 """
 
 
