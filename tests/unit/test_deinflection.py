@@ -7,6 +7,7 @@ from immersionkitconnect.dictionaries.service import DictionaryService
 from immersionkitconnect.language.deinflect import (
     LanguageDeinflector,
     candidate_forms,
+    pick_seed,
 )
 
 
@@ -55,6 +56,16 @@ class LanguageDeinflectionTest(unittest.TestCase):
             ["surface", "base", "other"],
         )
 
+    def test_pick_seed_chooses_longest_japanese_token(self):
+        self.assertEqual(pick_seed("ja", "短い 食べました 長"), "食べました")
+
+    def test_pick_seed_chooses_longest_korean_token(self):
+        self.assertEqual(pick_seed("ko", "짧은 긴단어"), "긴단어")
+
+    def test_candidate_forms_deinflect_longest_korean_token(self):
+        self.assertEqual(candidate_forms("ko", "짧은 먹어요")[0], "먹어요")
+        self.assertIn("먹다", candidate_forms("ko", "짧은 먹어요"))
+
 
 class DictionaryLookupDeinflectionIntegrationTest(unittest.TestCase):
     def setUp(self):
@@ -94,6 +105,11 @@ class DictionaryLookupDeinflectionIntegrationTest(unittest.TestCase):
 
     def test_korean_lookup(self):
         results = self.service.lookup("먹어요", language="ko")
+        self.assertTrue(results)
+        self.assertEqual(results[0][0], "먹다")
+
+    def test_lookup_uses_longest_korean_token_from_phrase(self):
+        results = self.service.lookup("짧은 먹어요", language="ko")
         self.assertTrue(results)
         self.assertEqual(results[0][0], "먹다")
 
