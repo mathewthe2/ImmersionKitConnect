@@ -129,7 +129,7 @@ class DictionaryRepository:
                 JOIN candidates ON (t.term = candidates.word OR t.reading = candidates.word)
                 WHERE s.enabled = 1
                 GROUP BY t.id, t.term, t.reading, t.definition_json, s.title, s.priority
-                ORDER BY match_position, source_priority, entry_id
+                ORDER BY source_priority, match_position, entry_id
                 LIMIT ?
             )
             ORDER BY match_position, source_priority, entry_id
