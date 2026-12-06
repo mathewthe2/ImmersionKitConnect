@@ -279,8 +279,8 @@ class ReviewerDictionaryPopup(QDialog):
             + get_dictionary_theme_css()
             + "html{overflow-y:scroll !important;scrollbar-gutter:stable;"
             "overflow-x:hidden;overscroll-behavior-y:none;}"
-            "body{overscroll-behavior-y:none;"
-            "font-family:sans-serif;line-height:1.5;padding:8px 12px;margin:0;}"
+            "body{overscroll-behavior-y:none;}"
+            "body{font-family:sans-serif;line-height:1.5;padding:8px 12px;margin:0;}"
             "</style>"
         )
 
