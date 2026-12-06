@@ -66,33 +66,29 @@ class DictionaryService:
         return count
 
     def _lookup_japanese_substrings(self, word, lookup):
-        """Try Japanese substrings longest-first when a pasted phrase misses."""
+        """Look up longest Japanese prefixes anchored at the first character.
+
+        This follows the greedy scanning strategy used by Yomitan: shorten the
+        candidate from the right, but never move the starting position forward
+        while resolving the current token.
+        """
         from ..language.deinflect import ja
 
-        text = str(word or "")
-        runs = []
-        current = []
-        for char in text:
-            if ja.keep_char(char):
-                current.append(char)
-            elif current:
-                runs.append("".join(current))
-                current = []
-        if current:
-            runs.append("".join(current))
+        text = str(word or "").lstrip()
+        if not text or not ja.keep_char(text[0]):
+            return []
 
-        max_length = min(max((len(run) for run in runs), default=0), 32)
+        end = 0
+        while end < len(text) and ja.keep_char(text[end]):
+            end += 1
+
+        # Bound the scan to avoid an unexpectedly expensive lookup on pasted
+        # paragraphs. The original whole-input lookup is attempted beforehand.
+        max_length = min(end, 32)
         for length in range(max_length, 0, -1):
-            candidates = []
-            for run in runs:
-                if len(run) < length:
-                    continue
-                for start in range(len(run) - length + 1):
-                    surface = run[start:start + length]
-                    candidates.extend(
-                        self.deinflector.candidate_forms("ja", surface)
-                    )
-            results = lookup(list(dict.fromkeys(candidates)))
+            surface = text[:length]
+            candidates = self.deinflector.candidate_forms("ja", surface)
+            results = lookup(candidates)
             if results:
                 return results
         return []
