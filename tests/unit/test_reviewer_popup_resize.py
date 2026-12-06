@@ -76,6 +76,15 @@ class ReviewerPopupResizeTest(unittest.TestCase):
         self.assertIn("# Do not consume the event: Anki must receive the same click.", self.source)
         self.assertIn("return False", self.source)
 
+    def test_copy_shortcut_copies_selection_from_reviewer_webview(self):
+        self.assertIn("QEvent.Type.KeyPress", self.source)
+        self.assertIn("Qt.Key.Key_C", self.source)
+        self.assertIn("Qt.KeyboardModifier.ControlModifier", self.source)
+        self.assertIn("Qt.KeyboardModifier.MetaModifier", self.source)
+        self.assertIn('"_immersionkitconnect_lookup_webviews"', self.source)
+        self.assertIn("QApplication.clipboard().setText(selected_text)", self.source)
+        self.assertIn("not self.webview.selectedText()", self.source)
+
     def test_webview_disables_vertical_overscroll(self):
         self.assertIn("overscroll-behavior-y:none;", self.source)
         self.assertIn("body{overscroll-behavior-y:none;}", self.source)
