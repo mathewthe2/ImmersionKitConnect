@@ -1,8 +1,9 @@
 from aqt import mw
-from aqt.qt import QAction, QMenu
+from aqt.qt import QAction, QKeySequence, QMenu, Qt
 
 from .lookup import open_lookup
 from .settings import open_settings
+from .settings.preferences import get_lookup_shortcut
 
 
 def remove_menu():
@@ -21,6 +22,9 @@ def init_menu():
 
     lookup_action = QAction("Look up word", mw)
     lookup_action.triggered.connect(open_lookup)
+    lookup_action.setShortcut(QKeySequence(get_lookup_shortcut()))
+    lookup_action.setShortcutContext(Qt.ShortcutContext.ApplicationShortcut)
+    mw._immersionkitconnect_lookup_action = lookup_action
     menu.addAction(lookup_action)
 
     settings_action = QAction("IK Connect Settings", mw)
