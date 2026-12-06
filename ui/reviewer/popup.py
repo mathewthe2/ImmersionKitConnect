@@ -80,10 +80,17 @@ class ReviewerDictionaryPopup(QDialog):
     """Small, navigable dictionary popup anchored to a reviewer selection."""
 
     def __init__(self, parent=None):
-        # Tool windows do not take Qt.Popup's application-wide mouse grab.
-        # That lets clicks outside the dictionary window reach Anki's reviewer
-        # (e.g. the answer/cloze click) normally.
-        flags = Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint
+        # Keep the reviewer WebView focused while the dictionary is visible.
+        # Besides preserving the platform's normal active text-selection
+        # appearance, this lets the reviewer receive Cmd/Ctrl+C directly.
+        # The application event filter below handles that shortcut.
+        # WindowDoesNotAcceptFocus still allows mouse interaction with the
+        # popup, without making its tool window the active window.
+        flags = (
+            Qt.WindowType.Tool
+            | Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowDoesNotAcceptFocus
+        )
         super().__init__(parent or mw, flags)
 
         self.setObjectName("immersionkitconnect-reviewer-popup")
@@ -160,6 +167,33 @@ class ReviewerDictionaryPopup(QDialog):
             app.installEventFilter(self)
 
     def eventFilter(self, watched, event):
+        if self.isVisible() and event.type() == QEvent.Type.KeyPress:
+            # Showing the tool window can move keyboard focus away from the
+            # reviewer WebView while leaving its text selection highlighted.
+            # Route Cmd+C (macOS) / Ctrl+C (Windows and Linux) to that
+            # selection, but leave normal copying inside the dictionary popup
+            # to Qt/WebEngine.
+            if (
+                event.key() == Qt.Key.Key_C
+                and event.modifiers() & (
+                    Qt.KeyboardModifier.ControlModifier
+                    | Qt.KeyboardModifier.MetaModifier
+                )
+                and not self.webview.selectedText()
+            ):
+                selected_text = ""
+                for webview in getattr(
+                    mw, "_immersionkitconnect_lookup_webviews", ()
+                ):
+                    selected_text = str(webview.selectedText() or "")
+                    if selected_text:
+                        break
+
+                if selected_text:
+                    QApplication.clipboard().setText(selected_text)
+                    event.accept()
+                    return True
+
         if (
             self.isVisible()
             and event.type() == QEvent.Type.MouseButtonPress

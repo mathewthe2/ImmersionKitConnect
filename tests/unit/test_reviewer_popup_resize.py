@@ -56,10 +56,9 @@ class ReviewerPopupResizeTest(unittest.TestCase):
         self.assertNotIn("self.adjustSize()", lookup)
 
     def test_popup_does_not_use_application_wide_popup_grab(self):
-        self.assertIn(
-            "Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint",
-            self.source,
-        )
+        self.assertIn("Qt.WindowType.Tool", self.source)
+        self.assertIn("Qt.WindowType.FramelessWindowHint", self.source)
+        self.assertIn("Qt.WindowType.WindowDoesNotAcceptFocus", self.source)
         self.assertNotIn(
             "Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint",
             self.source,
@@ -75,6 +74,15 @@ class ReviewerPopupResizeTest(unittest.TestCase):
         self.assertIn("self.hide()", self.source)
         self.assertIn("# Do not consume the event: Anki must receive the same click.", self.source)
         self.assertIn("return False", self.source)
+
+    def test_copy_shortcut_copies_selection_from_reviewer_webview(self):
+        self.assertIn("QEvent.Type.KeyPress", self.source)
+        self.assertIn("Qt.Key.Key_C", self.source)
+        self.assertIn("Qt.KeyboardModifier.ControlModifier", self.source)
+        self.assertIn("Qt.KeyboardModifier.MetaModifier", self.source)
+        self.assertIn('"_immersionkitconnect_lookup_webviews"', self.source)
+        self.assertIn("QApplication.clipboard().setText(selected_text)", self.source)
+        self.assertIn("not self.webview.selectedText()", self.source)
 
     def test_webview_disables_vertical_overscroll(self):
         self.assertIn("overscroll-behavior-y:none;", self.source)
