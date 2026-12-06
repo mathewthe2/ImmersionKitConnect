@@ -114,10 +114,16 @@ class DictionaryLookupDeinflectionIntegrationTest(unittest.TestCase):
         self.assertTrue(results)
         self.assertEqual(results[0][0], "먹다")
 
-    def test_japanese_lookup_falls_back_to_longest_dictionary_substring(self):
-        results = self.service.lookup("昨日図書館へ行った", language="ja")
+    def test_japanese_lookup_uses_longest_prefix_from_first_character(self):
+        results = self.service.lookup("図書館へ行った", language="ja")
         self.assertTrue(results)
         self.assertEqual(results[0][0], "図書館")
+
+    def test_japanese_lookup_does_not_skip_ahead_to_a_later_dictionary_term(self):
+        # 図書館 exists in the fixture, but it must not be returned when the
+        # selected text starts with unrelated characters.
+        results = self.service.lookup("昨日図書館へ行った", language="ja")
+        self.assertEqual(results, [])
 
     def test_existing_lookup_defaults_to_japanese(self):
         results = self.service.lookup("食べました")
