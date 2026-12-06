@@ -77,6 +77,7 @@ class DictionaryLookupDeinflectionIntegrationTest(unittest.TestCase):
             self.source_id,
             [
                 {"term": "食べる", "reading": "たべる", "definition_json": "[]"},
+                {"term": "図書館", "reading": "としょかん", "definition_json": "[]"},
                 {"term": "go", "reading": "", "definition_json": "[]"},
                 {"term": "child", "reading": "", "definition_json": "[]"},
                 {"term": "먹다", "reading": "", "definition_json": "[]"},
@@ -112,6 +113,11 @@ class DictionaryLookupDeinflectionIntegrationTest(unittest.TestCase):
         results = self.service.lookup("짧은 먹어요", language="ko")
         self.assertTrue(results)
         self.assertEqual(results[0][0], "먹다")
+
+    def test_japanese_lookup_falls_back_to_longest_dictionary_substring(self):
+        results = self.service.lookup("昨日図書館へ行った", language="ja")
+        self.assertTrue(results)
+        self.assertEqual(results[0][0], "図書館")
 
     def test_existing_lookup_defaults_to_japanese(self):
         results = self.service.lookup("食べました")

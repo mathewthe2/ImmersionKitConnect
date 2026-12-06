@@ -65,13 +65,56 @@ class DictionaryService:
             count += len(batch)
         return count
 
+    def _lookup_japanese_substrings(self, word, lookup):
+        """Try Japanese substrings longest-first when a pasted phrase misses."""
+        from ..language.deinflect import ja
+
+        text = str(word or "")
+        runs = []
+        current = []
+        for char in text:
+            if ja.keep_char(char):
+                current.append(char)
+            elif current:
+                runs.append("".join(current))
+                current = []
+        if current:
+            runs.append("".join(current))
+
+        max_length = min(max((len(run) for run in runs), default=0), 32)
+        for length in range(max_length, 0, -1):
+            candidates = []
+            for run in runs:
+                if len(run) < length:
+                    continue
+                for start in range(len(run) - length + 1):
+                    surface = run[start:start + length]
+                    candidates.extend(
+                        self.deinflector.candidate_forms("ja", surface)
+                    )
+            results = lookup(list(dict.fromkeys(candidates)))
+            if results:
+                return results
+        return []
+
     def lookup(self, word, language=DEFAULT_LANGUAGE):
-        candidates = self.deinflector.candidate_forms(language, word)
-        return self.repository.lookup_many(candidates)
+        code = self.deinflector.normalize_language(language or DEFAULT_LANGUAGE)
+        candidates = self.deinflector.candidate_forms(code, word)
+        results = self.repository.lookup_many(candidates)
+        if results or code != "ja":
+            return results
+        return self._lookup_japanese_substrings(
+            word, self.repository.lookup_many
+        )
 
     def lookup_pitch_accents(self, word, language=DEFAULT_LANGUAGE):
-        candidates = self.deinflector.candidate_forms(language, word)
+        code = self.deinflector.normalize_language(language or DEFAULT_LANGUAGE)
+        candidates = self.deinflector.candidate_forms(code, word)
         rows = self.repository.lookup_pitch_accents(candidates)
+        if not rows and code == "ja":
+            rows = self._lookup_japanese_substrings(
+                word, self.repository.lookup_pitch_accents
+            )
         results = []
         for term, reading, pitches_json, source, source_id in rows:
             pitches = json_load(pitches_json)
