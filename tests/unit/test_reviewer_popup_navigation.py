@@ -27,19 +27,24 @@ class ReviewerPopupNavigationTest(unittest.TestCase):
         self.assertIn("def go_forward(self):", self.popup_source)
         self.assertIn("self._history_index", self.popup_source)
 
+    def test_popup_looks_up_all_languages_without_language_selector(self):
+        self.assertNotIn("language_select", self.popup_source)
+        self.assertIn("service.lookup_all(word)", self.popup_source)
+        self.assertIn("service.lookup_pitch_accents_all(word)", self.popup_source)
+
     def test_popup_prefetches_link_targets_and_uses_bounded_cache(self):
         self.assertIn("class _DictionaryLinkParser(HTMLParser):", self.popup_source)
         self.assertIn(
-            "def _schedule_link_prefetch(self, body, current_word, language):",
+            "def _schedule_link_prefetch(self, body, current_word):",
             self.popup_source,
         )
         self.assertIn(
-            "self._schedule_link_prefetch(body, word, language)",
+            "self._schedule_link_prefetch(body, word)",
             self.popup_source,
         )
         self.assertIn('addEventListener("click"', self.popup_source)
         self.assertNotIn('addEventListener("mouseover"', self.popup_source)
-        self.assertIn("def prefetch(self, word, language):", self.popup_source)
+        self.assertIn("def prefetch(self, word):", self.popup_source)
         self.assertIn("self._content_cache_limit = 64", self.popup_source)
         self.assertIn("self._prefetch_queue", self.popup_source)
         self.assertNotIn("popup-prefetch", self.controller_source)

@@ -36,8 +36,8 @@ class ImmersionKitSettings(QDialog):
         layout = QVBoxLayout(self)
         self.tabs = QTabWidget()
 
-        # Settings profiles are independent of Anki collection profiles.
-        # Dictionary data remains shared between these add-on profiles.
+        # Dictionary files are stored per Anki collection profile; enablement
+        # and ordering are preferences of the selected add-on settings profile.
         general_tab = QWidget()
         general_layout = QVBoxLayout(general_tab)
         general_layout.addWidget(QLabel("Settings profile"))
@@ -55,8 +55,8 @@ class ImmersionKitSettings(QDialog):
         profile_row.addWidget(self.remove_profile_button)
         general_layout.addLayout(profile_row)
         general_layout.addWidget(QLabel(
-            "Profiles keep their own appearance and add-on settings. "
-            "Installed dictionaries are shared between settings profiles."
+            "Each settings profile has its own enabled dictionaries and "
+            "dictionary order. Dictionary files are stored per Anki profile."
         ))
         general_layout.addStretch()
         self.tabs.addTab(general_tab, "General")
@@ -78,8 +78,6 @@ class ImmersionKitSettings(QDialog):
         appearance_layout.addStretch()
         self.tabs.addTab(appearance_tab, "Appearances")
 
-        # Deliberately uses the same dictionary service regardless of the
-        # selected settings profile.
         self.dictionaries_tab = DictionariesTab(dictionary_service, self)
         self.tabs.addTab(self.dictionaries_tab, "Dictionaries")
 
@@ -98,6 +96,7 @@ class ImmersionKitSettings(QDialog):
 
         self._refresh_profiles()
         self._refresh_appearance_controls()
+        self.dictionaries_tab.refresh()
 
     def _refresh_profiles(self, selected=None):
         active = selected or get_active_profile()
@@ -125,6 +124,7 @@ class ImmersionKitSettings(QDialog):
             return
         set_active_profile(name)
         self._refresh_appearance_controls()
+        self.dictionaries_tab.refresh()
         popup = getattr(mw, "_immersionkitconnect_reviewer_popup", None)
         if popup is not None:
             popup._content_cache.clear()
@@ -142,6 +142,7 @@ class ImmersionKitSettings(QDialog):
             return
         self._refresh_profiles(created)
         self._refresh_appearance_controls()
+        self.dictionaries_tab.refresh()
 
     def _rename_profile(self):
         old_name = self.profile_select.currentText()
@@ -180,6 +181,7 @@ class ImmersionKitSettings(QDialog):
             return
         self._refresh_profiles(active)
         self._refresh_appearance_controls()
+        self.dictionaries_tab.refresh()
         popup = getattr(mw, "_immersionkitconnect_reviewer_popup", None)
         if popup is not None:
             popup._content_cache.clear()

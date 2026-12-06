@@ -2,13 +2,12 @@ import html
 
 from aqt import mw
 from aqt.qt import (
-    QComboBox, QDialog, QLabel, QLineEdit, QPushButton, QVBoxLayout,
+    QDialog, QLabel, QLineEdit, QPushButton, QVBoxLayout,
 )
 from aqt.webview import AnkiWebView
 
 from ...dictionaries.rendering import render_lookup_results
 from ...dictionaries.runtime import get_dictionary_service
-from ...language.deinflect import DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES
 from ..settings.preferences import get_show_dictionary_names
 
 
@@ -20,14 +19,6 @@ class DictionaryLookupDialog(QDialog):
         self.resize(760, 650)
 
         layout = QVBoxLayout(self)
-
-        self.language_select = QComboBox(self)
-        for code, label in SUPPORTED_LANGUAGES:
-            self.language_select.addItem(label, code)
-        default_index = self.language_select.findData(DEFAULT_LANGUAGE)
-        if default_index >= 0:
-            self.language_select.setCurrentIndex(default_index)
-        self.language_select.currentIndexChanged.connect(self._on_language_changed)
 
         self.search_input = QLineEdit(self)
         self.search_input.setPlaceholderText("Enter a word...")
@@ -41,7 +32,6 @@ class DictionaryLookupDialog(QDialog):
         self.webview = AnkiWebView(self, title="ImmersionKit Dictionary")
         self.webview.requiresCol = False
 
-        layout.addWidget(self.language_select)
         layout.addWidget(self.search_input)
         layout.addWidget(self.search_button)
         layout.addWidget(self.status_label)
@@ -50,10 +40,6 @@ class DictionaryLookupDialog(QDialog):
         self.webview.setHtml(self._document(
             "<p>Enter a word above to look it up.</p>"
         ))
-
-    def _on_language_changed(self, *_):
-        if self.search_input.text().strip():
-            self.lookup()
 
     def _document(self, body):
         return (
@@ -74,15 +60,14 @@ class DictionaryLookupDialog(QDialog):
             self.status_label.setText("Enter a word to search.")
             return
 
-        language = self.language_select.currentData() or DEFAULT_LANGUAGE
         self.search_button.setEnabled(False)
         self.status_label.setText("Searching...")
 
         try:
             service = get_dictionary_service()
-            results = service.lookup(word, language=language)
+            results = service.lookup_all(word)
             kanji_results = service.lookup_kanji(word)
-            pitch_results = service.lookup_pitch_accents(word, language=language)
+            pitch_results = service.lookup_pitch_accents_all(word)
             rendered = render_lookup_results(
                 results,
                 kanji_results=kanji_results,

@@ -130,6 +130,44 @@ class DictionaryLookupDeinflectionIntegrationTest(unittest.TestCase):
         self.assertTrue(results)
         self.assertEqual(results[0][0], "食べる")
 
+    def test_lookup_all_includes_korean_dictionary_without_language_selection(self):
+        results = self.service.lookup_all("먹어요")
+        self.assertTrue(results)
+        self.assertEqual(results[0][0], "먹다")
+
+    def test_lookup_all_includes_japanese_dictionary_without_language_selection(self):
+        results = self.service.lookup_all("食べました")
+        self.assertTrue(results)
+        self.assertEqual(results[0][0], "食べる")
+
+    def test_lookup_all_aggregates_matches_from_multiple_installed_dictionaries(self):
+        second_source = self.repository.create_source("second", "/second.zip")
+        self.repository.insert_entries(
+            second_source,
+            [{"term": "食べる", "reading": "たべる", "definition_json": "[\"second\"]"}],
+        )
+        self.repository.commit()
+
+        results = self.service.lookup_all("食べました")
+        self.assertEqual([row[3] for row in results], ["test", "second"])
+
+    def test_dictionary_priority_precedes_candidate_match_position(self):
+        second_source = self.repository.create_source("second", "/second.zip")
+        self.repository.insert_entries(
+            second_source,
+            [{"term": "食べました", "reading": "", "definition_json": "[]"}],
+        )
+        self.repository.db.execute(
+            "UPDATE source SET priority = 0 WHERE id = ?", (self.source_id,)
+        )
+        self.repository.db.execute(
+            "UPDATE source SET priority = 1 WHERE id = ?", (second_source,)
+        )
+        self.repository.commit()
+
+        results = self.service.lookup_all("食べました")
+        self.assertEqual([row[3] for row in results[:2]], ["test", "second"])
+
 
 if __name__ == "__main__":
     unittest.main()

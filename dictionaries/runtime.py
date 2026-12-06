@@ -37,6 +37,8 @@ def get_dictionary_service():
     profile_folder = Path(mw.pm.profileFolder()).expanduser().resolve()
 
     if _service is not None and _profile_path == profile_folder:
+        from ..ui.settings.preferences import sync_dictionary_preferences
+        sync_dictionary_preferences(_service)
         return _service
 
     close_dictionary_runtime()
@@ -44,6 +46,8 @@ def get_dictionary_service():
     _db, _service = create_dictionary_runtime(profile_folder)
     _profile_path = profile_folder
 
+    from ..ui.settings.preferences import sync_dictionary_preferences
+    sync_dictionary_preferences(_service)
     return _service
 
 
