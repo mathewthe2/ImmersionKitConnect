@@ -151,6 +151,17 @@ class DictionaryLookupDeinflectionIntegrationTest(unittest.TestCase):
         results = self.service.lookup_all("食べました")
         self.assertEqual([row[3] for row in results], ["test", "second"])
 
+    def test_dictionary_priority_precedes_candidate_match_position(self):
+        second_source = self.repository.create_source("second", "/second.zip")
+        self.repository.insert_entries(
+            second_source,
+            [{"term": "食べました", "reading": "", "definition_json": "[]"}],
+        )
+        self.repository.commit()
+
+        results = self.service.lookup_all("食べました")
+        self.assertEqual([row[3] for row in results[:2]], ["test", "second"])
+
 
 if __name__ == "__main__":
     unittest.main()
