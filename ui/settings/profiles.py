@@ -51,10 +51,9 @@ def _normalized_config(config):
 
     config[PROFILES_KEY] = profiles
     config[ACTIVE_PROFILE_KEY] = active
-    for key in _RESERVED_KEYS:
-        config.pop(key, None)
-    # Legacy preference keys are now stored under Default (or the first
-    # profile created during migration), not duplicated at the root.
+    # Keep the structural profile keys in the saved config. Only legacy
+    # preference values remain at the root during migration; profile-aware
+    # readers ignore them once the nested profile data exists.
     return config
 
 
