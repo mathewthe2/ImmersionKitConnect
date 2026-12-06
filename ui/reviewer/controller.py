@@ -77,23 +77,30 @@ def _handle_js_message(handled, message, context):
         return (True, None)
 
     global_position = webview.mapToGlobal(QPoint(x, y))
+    # Use the WebView's top-level window as the popup owner. In Browser
+    # preview this is the separate preview dialog, not the main Anki window.
+    popup_parent = webview.window()
 
     def show_popup():
-        popup = get_reviewer_popup()
+        popup = get_reviewer_popup(parent=popup_parent)
         popup.lookup(word, (global_position.x(), global_position.y()))
 
     QTimer.singleShot(0, show_popup)
     return (True, None)
 
 
-def _show_selected_text_lookup(word):
+def _show_selected_text_lookup(word, source_webview=None):
     """Update the existing popup for text chosen from a context menu."""
     word = str(word or "").strip()
     if not word or len(word) > 80:
         return
 
+    popup_parent = (
+        source_webview.window() if source_webview is not None else None
+    )
+
     def show_popup():
-        popup = get_reviewer_popup()
+        popup = get_reviewer_popup(parent=popup_parent)
         if popup.isVisible():
             # Keep the current popup anchored where it already is.
             popup.lookup(word)
@@ -131,7 +138,8 @@ def _reviewer_webview_will_show_context_menu(webview, menu):
     menu.addSeparator()
     action = menu.addAction("Look up “{}”".format(selected_text))
     action.triggered.connect(
-        lambda checked=False, word=selected_text: _show_selected_text_lookup(word)
+        lambda checked=False, word=selected_text, source=webview:
+            _show_selected_text_lookup(word, source)
     )
 
 
