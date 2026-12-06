@@ -5,7 +5,6 @@ def get_dictionary_theme_css():
     """Return explicit light/dark colors for dictionary result WebViews."""
     if theme_manager.night_mode:
         background = "#2b2b2b"
-        surface = "#333333"
         foreground = "#eeeeee"
         muted = "#b8b8b8"
         border = "#555555"
@@ -14,7 +13,6 @@ def get_dictionary_theme_css():
         color_scheme = "dark"
     else:
         background = "#ffffff"
-        surface = "#ffffff"
         foreground = "#222222"
         muted = "#666666"
         border = "#dddddd"
@@ -25,7 +23,6 @@ def get_dictionary_theme_css():
     return (
         f":root{{color-scheme:{color_scheme};"
         f"--ik-background:{background};"
-        f"--ik-surface:{surface};"
         f"--ik-text:{foreground};"
         f"--ik-muted:{muted};"
         f"--ik-border:{border};"
