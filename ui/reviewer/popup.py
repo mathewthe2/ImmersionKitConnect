@@ -8,10 +8,10 @@ from aqt.qt import (
     QDialog, QFrame, QHBoxLayout, QLabel, QPoint,
     QApplication, QEvent, QPushButton, QTimer, QVBoxLayout, QWidget, Qt,
 )
-from aqt.theme import theme_manager
 from aqt.webview import AnkiWebView
 
 from ...dictionaries.rendering import render_lookup_results
+from ...dictionaries.rendering.theme import get_dictionary_theme_css
 from ...dictionaries.runtime import get_dictionary_service
 from ..settings.preferences import get_show_dictionary_names
 
@@ -274,40 +274,13 @@ class ReviewerDictionaryPopup(QDialog):
             handle.raise_()
 
     def _document(self, body):
-        if theme_manager.night_mode:
-            background, foreground = "#2b2b2b", "#eeeeee"
-            muted, border, link, color_scheme = (
-                "#b8b8b8", "#555555", "#8ab4f8", "dark"
-            )
-        else:
-            background, foreground = "#ffffff", "#222222"
-            muted, border, link, color_scheme = (
-                "#666666", "#dddddd", "#145dbf", "light"
-            )
-
         theme_css = (
             "<style>"
-            "html,body{"
-            f"color-scheme:{color_scheme};color:{foreground};"
-            f"background:{background};"
-            "scroll-behavior:auto !important;"
-            "}"
-            "html{overflow-y:scroll !important;scrollbar-gutter:stable;overflow-x:hidden;"
-            "overscroll-behavior-y:none;}"
-            "body{overscroll-behavior-y:none;}"
-            "body{font-family:sans-serif;line-height:1.5;padding:8px 12px;margin:0;}"
-            + ".ik-dictionary,.ik-dictionary *{"
-            f"color:{foreground} !important;"
-            "}"
-            ".ik-reading,.ik-source{"
-            f"color:{muted} !important;"
-            "}"
-            ".ik-entry,.ik-definition + .ik-definition{"
-            f"border-color:{border} !important;"
-            "}"
-            ".ik-dictionary a{"
-            f"color:{link} !important;"
-            "}"
+            + get_dictionary_theme_css()
+            + "html{overflow-y:scroll !important;scrollbar-gutter:stable;"
+            "overflow-x:hidden;overscroll-behavior-y:none;}"
+            "body{overscroll-behavior-y:none;"
+            "font-family:sans-serif;line-height:1.5;padding:8px 12px;margin:0;}"
             "</style>"
         )
 
