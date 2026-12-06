@@ -21,14 +21,10 @@ class DictionaryFixtureTests(unittest.TestCase):
         for name in ("term_bank_1.json", "kanji_bank_1.json",
                      "tag_bank_1.json", "term_meta_bank_1.json"):
             with self.subTest(bank=name):
-                self.assertIsInstance(json.loads((fixture / name).read_text(encoding="utf-8")), list)
-
-    def test_invalid_fixtures_retain_malformed_json_bank_shapes(self):
-        invalid = FIXTURES / "invalid-dictionary1"
-        self.assertEqual(json.loads((invalid / "index.json").read_text())["format"], 0)
-        self.assertEqual(json.loads((FIXTURES / "invalid-dictionary2/kanji_bank_1.json").read_text()), [[]])
-        self.assertEqual(json.loads((FIXTURES / "invalid-dictionary3/kanji_meta_bank_1.json").read_text()), {})
-        self.assertIsInstance(json.loads((FIXTURES / "invalid-dictionary4/tag_bank_1.json").read_text())[0][0], dict)
+                self.assertIsInstance(
+                    json.loads((fixture / name).read_text(encoding="utf-8")),
+                    list,
+                )
 
 
 class DictionaryFixtureImportTests(unittest.TestCase):

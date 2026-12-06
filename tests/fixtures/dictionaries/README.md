@@ -7,5 +7,4 @@ Yomichan is distributed under the MIT License:
 https://github.com/FooSoft/yomichan/blob/master/LICENSE
 
 This reduced fixture set retains representative format-3 term, kanji, tag,
-and pitch metadata banks, plus malformed bank samples for importer regression
-tests. Unneeded image and other binary assets are not included.
+and pitch metadata banks. Unneeded image and other binary assets are not included.
