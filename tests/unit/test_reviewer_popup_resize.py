@@ -6,7 +6,7 @@ class ReviewerPopupResizeTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.source = (
-            Path(__file__).resolve().parents[1]
+            Path(__file__).resolve().parents[2]
             / "ui"
             / "reviewer"
             / "popup.py"

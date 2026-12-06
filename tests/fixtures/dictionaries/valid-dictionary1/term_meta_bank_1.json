@@ -1,0 +1,5 @@
+[
+ ["打ち込む","pitch",{"reading":"うちこむ","pitches":[{"position":0},{"position":3}]}],
+ ["番号","pitch",{"reading":"ばんごう","pitches":[{"position":3,"nasal":1}]}],
+ ["打","freq",{"value":5}]
+]
