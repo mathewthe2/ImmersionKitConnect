@@ -8,10 +8,21 @@ from aqt.qt import (
     QWidget,
     QLabel,
     QCheckBox,
+    QComboBox,
+    QInputDialog,
+    QMessageBox,
 )
 
 from .dictionaries import DictionariesTab
 from .preferences import get_show_dictionary_names, set_show_dictionary_names
+from .profiles import (
+    create_profile,
+    get_active_profile,
+    get_profile_names,
+    remove_profile,
+    rename_profile,
+    set_active_profile,
+)
 
 
 class ImmersionKitSettings(QDialog):
@@ -23,17 +34,33 @@ class ImmersionKitSettings(QDialog):
         self.setMinimumSize(700, 500)
 
         layout = QVBoxLayout(self)
-
         self.tabs = QTabWidget()
 
-        # General
+        # Settings profiles are independent of Anki collection profiles.
+        # Dictionary data remains shared between these add-on profiles.
         general_tab = QWidget()
         general_layout = QVBoxLayout(general_tab)
-        general_layout.addWidget(QLabel("General settings"))
+        general_layout.addWidget(QLabel("Settings profile"))
 
+        profile_row = QHBoxLayout()
+        self.profile_select = QComboBox(general_tab)
+        self.profile_select.setMinimumWidth(220)
+        profile_row.addWidget(self.profile_select, 1)
+
+        self.create_profile_button = QPushButton("Create", general_tab)
+        self.rename_profile_button = QPushButton("Rename", general_tab)
+        self.remove_profile_button = QPushButton("Remove", general_tab)
+        profile_row.addWidget(self.create_profile_button)
+        profile_row.addWidget(self.rename_profile_button)
+        profile_row.addWidget(self.remove_profile_button)
+        general_layout.addLayout(profile_row)
+        general_layout.addWidget(QLabel(
+            "Profiles keep their own appearance and add-on settings. "
+            "Installed dictionaries are shared between settings profiles."
+        ))
+        general_layout.addStretch()
         self.tabs.addTab(general_tab, "General")
 
-        # Appearances
         appearance_tab = QWidget()
         appearance_layout = QVBoxLayout(appearance_tab)
         appearance_layout.addWidget(QLabel("Display preferences"))
@@ -42,7 +69,6 @@ class ImmersionKitSettings(QDialog):
             "Show dictionary names in lookup results",
             appearance_tab,
         )
-        self.show_dictionary_names.setChecked(get_show_dictionary_names())
         self.show_dictionary_names.setToolTip(
             "When enabled, show the source dictionary name above entries "
             "and pitch accent graphs."
@@ -52,24 +78,108 @@ class ImmersionKitSettings(QDialog):
         appearance_layout.addStretch()
         self.tabs.addTab(appearance_tab, "Appearances")
 
-        # Dictionaries
-        self.dictionaries_tab = DictionariesTab(
-            dictionary_service,
-            self,
-        )
-
-        self.tabs.addTab(
-            self.dictionaries_tab,
-            "Dictionaries",
-        )
+        # Deliberately uses the same dictionary service regardless of the
+        # selected settings profile.
+        self.dictionaries_tab = DictionariesTab(dictionary_service, self)
+        self.tabs.addTab(self.dictionaries_tab, "Dictionaries")
 
         layout.addWidget(self.tabs)
-
         buttons = QHBoxLayout()
         buttons.addStretch()
-
         close_button = QPushButton("Close")
         close_button.clicked.connect(self.accept)
-
         buttons.addWidget(close_button)
         layout.addLayout(buttons)
+
+        self.profile_select.currentTextChanged.connect(self._switch_profile)
+        self.create_profile_button.clicked.connect(self._create_profile)
+        self.rename_profile_button.clicked.connect(self._rename_profile)
+        self.remove_profile_button.clicked.connect(self._remove_profile)
+
+        self._refresh_profiles()
+        self._refresh_appearance_controls()
+
+    def _refresh_profiles(self, selected=None):
+        active = selected or get_active_profile()
+        self.profile_select.blockSignals(True)
+        self.profile_select.clear()
+        self.profile_select.addItems(get_profile_names())
+        index = self.profile_select.findText(active)
+        if index >= 0:
+            self.profile_select.setCurrentIndex(index)
+        self.profile_select.blockSignals(False)
+        self._refresh_profile_controls()
+
+    def _refresh_profile_controls(self):
+        count = self.profile_select.count()
+        self.rename_profile_button.setEnabled(count > 0)
+        self.remove_profile_button.setEnabled(count > 1)
+
+    def _refresh_appearance_controls(self):
+        self.show_dictionary_names.blockSignals(True)
+        self.show_dictionary_names.setChecked(get_show_dictionary_names())
+        self.show_dictionary_names.blockSignals(False)
+
+    def _switch_profile(self, name):
+        if not name or name == get_active_profile():
+            return
+        set_active_profile(name)
+        self._refresh_appearance_controls()
+        popup = getattr(mw, "_immersionkitconnect_reviewer_popup", None)
+        if popup is not None:
+            popup._content_cache.clear()
+
+    def _create_profile(self):
+        name, accepted = QInputDialog.getText(
+            self, "Create Profile", "Profile name:"
+        )
+        if not accepted:
+            return
+        try:
+            created = create_profile(name)
+        except ValueError as error:
+            QMessageBox.warning(self, "Create Profile", str(error))
+            return
+        self._refresh_profiles(created)
+        self._refresh_appearance_controls()
+
+    def _rename_profile(self):
+        old_name = self.profile_select.currentText()
+        if not old_name:
+            return
+        new_name, accepted = QInputDialog.getText(
+            self, "Rename Profile", "New profile name:", text=old_name
+        )
+        if not accepted:
+            return
+        try:
+            renamed = rename_profile(old_name, new_name)
+        except ValueError as error:
+            QMessageBox.warning(self, "Rename Profile", str(error))
+            return
+        self._refresh_profiles(renamed)
+
+    def _remove_profile(self):
+        name = self.profile_select.currentText()
+        if not name:
+            return
+        answer = QMessageBox.question(
+            self,
+            "Remove Profile",
+            "Remove the '{}' settings profile? This does not remove any "
+            "dictionaries.".format(name),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            active = remove_profile(name)
+        except ValueError as error:
+            QMessageBox.warning(self, "Remove Profile", str(error))
+            return
+        self._refresh_profiles(active)
+        self._refresh_appearance_controls()
+        popup = getattr(mw, "_immersionkitconnect_reviewer_popup", None)
+        if popup is not None:
+            popup._content_cache.clear()
