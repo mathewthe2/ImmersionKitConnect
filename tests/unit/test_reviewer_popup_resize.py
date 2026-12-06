@@ -56,10 +56,9 @@ class ReviewerPopupResizeTest(unittest.TestCase):
         self.assertNotIn("self.adjustSize()", lookup)
 
     def test_popup_does_not_use_application_wide_popup_grab(self):
-        self.assertIn(
-            "Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint",
-            self.source,
-        )
+        self.assertIn("Qt.WindowType.Tool", self.source)
+        self.assertIn("Qt.WindowType.FramelessWindowHint", self.source)
+        self.assertIn("Qt.WindowType.WindowDoesNotAcceptFocus", self.source)
         self.assertNotIn(
             "Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint",
             self.source,
