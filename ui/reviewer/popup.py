@@ -86,12 +86,12 @@ class ReviewerDictionaryPopup(QDialog):
         # The application event filter below handles that shortcut.
         # WindowDoesNotAcceptFocus still allows mouse interaction with the
         # popup, without making its tool window the active window.
-        flags = (
+        self._popup_window_flags = (
             Qt.WindowType.Tool
             | Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowDoesNotAcceptFocus
         )
-        super().__init__(parent or mw, flags)
+        super().__init__(parent or mw, self._popup_window_flags)
 
         self.setObjectName("immersionkitconnect-reviewer-popup")
         self.setWindowTitle("ImmersionKit Dictionary")
@@ -165,6 +165,22 @@ class ReviewerDictionaryPopup(QDialog):
         app = QApplication.instance()
         if app is not None:
             app.installEventFilter(self)
+
+    def set_owner(self, parent):
+        """Make the popup owned by the window whose card initiated lookup.
+
+        On Windows, a tool window owned by the main Anki window can bring
+        that window to the foreground even when the selection came from the
+        separate Browser previewer. Reparenting the tool window to the
+        originating top-level window keeps it in that window's z-order.
+        """
+        parent = parent or mw
+        if self.parentWidget() is parent:
+            return
+
+        # QWidget.setParent() hides a top-level window. lookup() will show it
+        # again after the new owner has been assigned.
+        self.setParent(parent, self._popup_window_flags)
 
     def eventFilter(self, watched, event):
         if self.isVisible() and event.type() == QEvent.Type.KeyPress:
@@ -492,11 +508,31 @@ class ReviewerDictionaryPopup(QDialog):
         event.ignore()
 
 
-def get_reviewer_popup():
+def _clear_reviewer_popup(popup):
+    """Forget the singleton when Qt destroys its underlying C++ object."""
+    if getattr(mw, "_immersionkitconnect_reviewer_popup", None) is popup:
+        delattr(mw, "_immersionkitconnect_reviewer_popup")
+
+
+def get_reviewer_popup(parent=None):
+    """Return a live shared popup, optionally owned by the initiating window.
+
+    The popup is a child of its owner. Closing a Browser preview therefore
+    destroys its Qt object even though the Python singleton may otherwise
+    keep a wrapper reference. Clear that reference from QObject.destroyed so
+    the next lookup creates a fresh popup instead of calling methods on a
+    deleted C++ object.
+    """
     popup = getattr(mw, "_immersionkitconnect_reviewer_popup", None)
     if popup is None:
-        popup = ReviewerDictionaryPopup(mw)
+        popup = ReviewerDictionaryPopup(parent or mw)
         mw._immersionkitconnect_reviewer_popup = popup
+        popup.destroyed.connect(
+            lambda *_args, destroyed_popup=popup:
+                _clear_reviewer_popup(destroyed_popup)
+        )
+    elif parent is not None:
+        popup.set_owner(parent)
     return popup
 
 
