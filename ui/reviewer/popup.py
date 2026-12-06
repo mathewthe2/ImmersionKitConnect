@@ -160,6 +160,33 @@ class ReviewerDictionaryPopup(QDialog):
             app.installEventFilter(self)
 
     def eventFilter(self, watched, event):
+        if self.isVisible() and event.type() == QEvent.Type.KeyPress:
+            # Showing the tool window can move keyboard focus away from the
+            # reviewer WebView while leaving its text selection highlighted.
+            # Route Cmd+C (macOS) / Ctrl+C (Windows and Linux) to that
+            # selection, but leave normal copying inside the dictionary popup
+            # to Qt/WebEngine.
+            if (
+                event.key() == Qt.Key.Key_C
+                and event.modifiers() & (
+                    Qt.KeyboardModifier.ControlModifier
+                    | Qt.KeyboardModifier.MetaModifier
+                )
+                and not self.webview.selectedText()
+            ):
+                selected_text = ""
+                for webview in getattr(
+                    mw, "_immersionkitconnect_lookup_webviews", ()
+                ):
+                    selected_text = str(webview.selectedText() or "")
+                    if selected_text:
+                        break
+
+                if selected_text:
+                    QApplication.clipboard().setText(selected_text)
+                    event.accept()
+                    return True
+
         if (
             self.isVisible()
             and event.type() == QEvent.Type.MouseButtonPress
