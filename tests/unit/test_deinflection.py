@@ -157,6 +157,12 @@ class DictionaryLookupDeinflectionIntegrationTest(unittest.TestCase):
             second_source,
             [{"term": "食べました", "reading": "", "definition_json": "[]"}],
         )
+        self.repository.db.execute(
+            "UPDATE source SET priority = 0 WHERE id = ?", (self.source_id,)
+        )
+        self.repository.db.execute(
+            "UPDATE source SET priority = 1 WHERE id = ?", (second_source,)
+        )
         self.repository.commit()
 
         results = self.service.lookup_all("食べました")
