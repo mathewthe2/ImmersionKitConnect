@@ -508,12 +508,29 @@ class ReviewerDictionaryPopup(QDialog):
         event.ignore()
 
 
+def _clear_reviewer_popup(popup):
+    """Forget the singleton when Qt destroys its underlying C++ object."""
+    if getattr(mw, "_immersionkitconnect_reviewer_popup", None) is popup:
+        delattr(mw, "_immersionkitconnect_reviewer_popup")
+
+
 def get_reviewer_popup(parent=None):
-    """Return the shared popup, optionally owned by the initiating window."""
+    """Return a live shared popup, optionally owned by the initiating window.
+
+    The popup is a child of its owner. Closing a Browser preview therefore
+    destroys its Qt object even though the Python singleton may otherwise
+    keep a wrapper reference. Clear that reference from QObject.destroyed so
+    the next lookup creates a fresh popup instead of calling methods on a
+    deleted C++ object.
+    """
     popup = getattr(mw, "_immersionkitconnect_reviewer_popup", None)
     if popup is None:
         popup = ReviewerDictionaryPopup(parent or mw)
         mw._immersionkitconnect_reviewer_popup = popup
+        popup.destroyed.connect(
+            lambda *_args, destroyed_popup=popup:
+                _clear_reviewer_popup(destroyed_popup)
+        )
     elif parent is not None:
         popup.set_owner(parent)
     return popup
