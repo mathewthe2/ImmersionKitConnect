@@ -78,8 +78,6 @@ class ImmersionKitSettings(QDialog):
         appearance_layout.addStretch()
         self.tabs.addTab(appearance_tab, "Appearances")
 
-        # Deliberately uses the same dictionary service regardless of the
-        # selected settings profile.
         self.dictionaries_tab = DictionariesTab(dictionary_service, self)
         self.tabs.addTab(self.dictionaries_tab, "Dictionaries")
 
