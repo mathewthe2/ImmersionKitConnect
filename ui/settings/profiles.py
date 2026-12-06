@@ -93,6 +93,7 @@ def create_profile(name):
     if _find_name(profiles, name) is not None:
         raise ValueError("A profile with that name already exists.")
     profiles[name] = deepcopy(profiles[config[ACTIVE_PROFILE_KEY]])
+    config[ACTIVE_PROFILE_KEY] = name
     _write_config(config)
     return name
 
