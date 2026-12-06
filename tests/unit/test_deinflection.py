@@ -78,6 +78,7 @@ class DictionaryLookupDeinflectionIntegrationTest(unittest.TestCase):
             [
                 {"term": "食べる", "reading": "たべる", "definition_json": "[]"},
                 {"term": "図書館", "reading": "としょかん", "definition_json": "[]"},
+                {"term": "図", "reading": "ず", "definition_json": "[]"},
                 {"term": "go", "reading": "", "definition_json": "[]"},
                 {"term": "child", "reading": "", "definition_json": "[]"},
                 {"term": "먹다", "reading": "", "definition_json": "[]"},
@@ -116,8 +117,7 @@ class DictionaryLookupDeinflectionIntegrationTest(unittest.TestCase):
 
     def test_japanese_lookup_uses_longest_prefix_from_first_character(self):
         results = self.service.lookup("図書館へ行った", language="ja")
-        self.assertTrue(results)
-        self.assertEqual(results[0][0], "図書館")
+        self.assertEqual([result[0] for result in results], ["図書館", "図"])
 
     def test_japanese_lookup_does_not_skip_ahead_to_a_later_dictionary_term(self):
         # 図書館 exists in the fixture, but it must not be returned when the
