@@ -82,6 +82,13 @@ class ReviewerPopupNavigationTest(unittest.TestCase):
         self.assertIn("_clear_reviewer_popup(destroyed_popup)", self.popup_source)
         self.assertIn("delattr(mw, \"_immersionkitconnect_reviewer_popup\")", self.popup_source)
 
+    def test_copy_shortcut_ignores_destroyed_lookup_webviews(self):
+        self.assertIn("def _safe_selected_text(webview):", self.popup_source)
+        self.assertIn("except RuntimeError:", self.popup_source)
+        self.assertIn("for webview in tuple(lookup_webviews):", self.popup_source)
+        self.assertIn("stale_webviews.append(webview)", self.popup_source)
+        self.assertIn("if stale_webviews:", self.popup_source)
+
     def test_controller_handles_popup_lookup_messages(self):
         self.assertIn(
             "immersionkitconnect:popup-lookup:",
