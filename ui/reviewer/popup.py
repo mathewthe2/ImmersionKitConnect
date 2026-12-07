@@ -76,6 +76,14 @@ class _ResizeHandle(QWidget):
         super().mousePressEvent(event)
 
 
+def _safe_selected_text(webview):
+    """Read selection text without allowing deleted Qt wrappers to escape."""
+    try:
+        return str(webview.selectedText() or "")
+    except RuntimeError:
+        return ""
+
+
 class ReviewerDictionaryPopup(QDialog):
     """Small, navigable dictionary popup anchored to a reviewer selection."""
 
@@ -195,15 +203,30 @@ class ReviewerDictionaryPopup(QDialog):
                     Qt.KeyboardModifier.ControlModifier
                     | Qt.KeyboardModifier.MetaModifier
                 )
-                and not self.webview.selectedText()
+                and not _safe_selected_text(self.webview)
             ):
                 selected_text = ""
-                for webview in getattr(
+                lookup_webviews = getattr(
                     mw, "_immersionkitconnect_lookup_webviews", ()
-                ):
-                    selected_text = str(webview.selectedText() or "")
+                )
+                stale_webviews = []
+                for webview in tuple(lookup_webviews):
+                    try:
+                        selected_text = str(webview.selectedText() or "")
+                    except RuntimeError:
+                        # Browser preview/reviewer WebViews can be destroyed
+                        # while the popup remains alive. Do not let a stale
+                        # PyQt wrapper break the application's event filter.
+                        stale_webviews.append(webview)
+                        continue
                     if selected_text:
                         break
+
+                if stale_webviews:
+                    mw._immersionkitconnect_lookup_webviews = [
+                        webview for webview in lookup_webviews
+                        if not any(webview is stale for stale in stale_webviews)
+                    ]
 
                 if selected_text:
                     QApplication.clipboard().setText(selected_text)
