@@ -82,7 +82,9 @@ class ReviewerPopupResizeTest(unittest.TestCase):
         self.assertIn("Qt.KeyboardModifier.MetaModifier", self.source)
         self.assertIn('"_immersionkitconnect_lookup_webviews"', self.source)
         self.assertIn("QApplication.clipboard().setText(selected_text)", self.source)
-        self.assertIn("not self.webview.selectedText()", self.source)
+        self.assertIn("_safe_selected_text(self.webview)", self.source)
+        self.assertIn("def _safe_selected_text(webview):", self.source)
+        self.assertIn("except RuntimeError:", self.source)
 
     def test_webview_disables_vertical_overscroll(self):
         self.assertIn("overscroll-behavior-y:none;", self.source)
