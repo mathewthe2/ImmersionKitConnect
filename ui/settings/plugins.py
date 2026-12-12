@@ -384,7 +384,7 @@ class PluginsTab(QWidget):
         try:
             _install_managed_mecab(plugin, progress)
             self._populate({'plugins': self._plugins})
-            QMessageBox.information(self, 'Plugin installed', '{} is ready to use. No Anki restart is required.'.format(plugin['name']))
+            QMessageBox.information(self, 'Plugin installed', '{} is installed inside ImmersionKitConnect. Use the managed runtime adapter; no separate Anki add-on was registered.'.format(plugin['name']))
         except InterruptedError:
             QMessageBox.information(self, 'Installation cancelled', 'The download was cancelled.')
         except Exception as error:
