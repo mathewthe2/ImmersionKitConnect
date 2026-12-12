@@ -30,11 +30,13 @@ class PluginManifestTest(unittest.TestCase):
         qt = types.ModuleType("aqt.qt")
         for name in (
             "Qt", "QAbstractItemView", "QCheckBox", "QHBoxLayout", "QLabel",
+            "QThread",
             "QMessageBox", "QProgressDialog", "QPushButton", "QTableWidget",
             "QTableWidgetItem", "QVBoxLayout", "QWidget",
         ):
             setattr(qt, name, type(name, (), {}))
         qt.Qt = types.SimpleNamespace()
+        qt.pyqtSignal = lambda *args, **kwargs: object()
         aqt.qt = qt
         sys.modules["aqt.qt"] = qt
         profiles = types.ModuleType("ui.settings.profiles")
