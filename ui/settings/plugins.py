@@ -197,11 +197,23 @@ def _install_managed_mecab(plugin, progress):
                         shutil.copyfileobj(source, output, length=1024 * 1024)
         target.mkdir(parents=True, exist_ok=True)
         support = target / 'support'
+        backup = target / '.support-backup'
+        if backup.exists():
+            shutil.rmtree(backup)
         if support.exists():
-            shutil.rmtree(support)
-        staging.rename(support)
-        state = {'id': plugin['id'], 'version': plugin['version'], 'enabled': bool(plugin.get('enabled_by_default', True)), 'installed_at': datetime.now(timezone.utc).isoformat()}
-        _plugin_state_path().write_text(json.dumps(state, indent=2) + '\n', encoding='utf-8')
+            support.rename(backup)
+        try:
+            staging.rename(support)
+            state = {'id': plugin['id'], 'version': plugin['version'], 'enabled': bool(plugin.get('enabled_by_default', True)), 'installed_at': datetime.now(timezone.utc).isoformat()}
+            _plugin_state_path().write_text(json.dumps(state, indent=2) + '\n', encoding='utf-8')
+        except Exception:
+            if support.exists():
+                shutil.rmtree(support, ignore_errors=True)
+            if backup.exists():
+                backup.rename(support)
+            raise
+        if backup.exists():
+            shutil.rmtree(backup)
         progress.setValue(100)
     except Exception:
         if staging.exists():
@@ -327,7 +339,7 @@ class PluginsTab(QWidget):
             toggle.setEnabled(installed)
             toggle.setChecked(_plugin_enabled(plugin) if installed else False)
             toggle.setToolTip(
-                "Enable or disable this separately installed Anki add-on."
+                "Enable or disable this plugin in ImmersionKitConnect."
             )
             toggle.toggled.connect(
                 lambda enabled, item=plugin: self._toggle_plugin(item, enabled)
@@ -384,7 +396,7 @@ class PluginsTab(QWidget):
         try:
             _install_managed_mecab(plugin, progress)
             self._populate({'plugins': self._plugins})
-            QMessageBox.information(self, 'Plugin installed', '{} is installed inside ImmersionKitConnect. Use the managed runtime adapter; no separate Anki add-on was registered.'.format(plugin['name']))
+            QMessageBox.information(self, 'Plugin installed', '{} is installed inside ImmersionKitConnect. Use plugins.mecab_runtime.MecabController; no separate Anki add-on was registered.'.format(plugin['name']))
         except InterruptedError:
             QMessageBox.information(self, 'Installation cancelled', 'The download was cancelled.')
         except Exception as error:
