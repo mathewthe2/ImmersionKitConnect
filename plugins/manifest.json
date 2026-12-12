@@ -8,7 +8,7 @@
       "description": "MeCab morphological analyzer with UniDic 2.2 dictionary. Required by the Japanese MeCab morph integration.",
       "source_url": "https://github.com/ianki/MecabUnidic/releases/download/v3.1.0/MecabUnidic3.1.0.ankiaddon",
       "package_type": "ankiaddon",
-      "anki_addon_id": "202848602",
+      "anki_addon_id": "111623432",
       "enabled_by_default": true,
       "homepage": "https://github.com/ianki/MecabUnidic",
       "notes": "Large download (~526 MB). Restart Anki after installation."

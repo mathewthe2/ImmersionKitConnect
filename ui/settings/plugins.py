@@ -113,7 +113,11 @@ def _installed_plugin(plugin):
     try:
         return addon_id in mw.addonManager.allAddons()
     except Exception:
-        return False
+        try:
+            from aqt.addons import getUserAddonsFolder
+            return os.path.isdir(os.path.join(getUserAddonsFolder(), addon_id))
+        except Exception:
+            return False
 
 
 def _plugin_enabled(plugin):
