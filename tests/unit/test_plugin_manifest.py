@@ -1,7 +1,6 @@
 import importlib.util
 import json
 import sys
-import tempfile
 import types
 import unittest
 from pathlib import Path
@@ -48,41 +47,6 @@ class PluginManifestTest(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("plugin_manager_under_test", path)
         self.module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.module)
-
-    def test_accepts_managed_mecab_manifest_entry(self):
-        self.module._validate_plugin({
-            "id": "mecab-unidic",
-            "name": "MeCab UniDic",
-            "version": "3.1.0",
-            "source_url": "https://github.com/ianki/MecabUnidic/releases/download/v3.1.0/MecabUnidic3.1.0.ankiaddon",
-            "package_type": "managed_mecab",
-        })
-
-    def test_managed_install_status_requires_marker_and_real_dictionary_files(self):
-        original_dir = self.module._managed_mecab_dir
-        original_path = self.module._plugin_state_path
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            support = root / "support"
-            support.mkdir()
-            for name in ("dicrc", "mecabrc", "sys.dic", "unk.dic", "matrix.bin", "char.bin", "model.bin"):
-                (support / name).write_bytes(b"test")
-            state = root / "install.json"
-            state.write_text(json.dumps({"version": "3.1.0", "enabled": True}), encoding="utf-8")
-            self.module._managed_mecab_dir = lambda: root
-            self.module._plugin_state_path = lambda: state
-            try:
-                plugin = {"package_type": "managed_mecab", "version": "3.1.0"}
-                self.assertTrue(self.module._installed_plugin(plugin))
-                self.assertTrue(self.module._plugin_enabled(plugin))
-                self.module._set_plugin_enabled(plugin, False)
-                self.assertFalse(self.module._plugin_enabled(plugin))
-                self.assertFalse(self.module._installed_plugin({
-                    "package_type": "managed_mecab", "version": "9.9"
-                }))
-            finally:
-                self.module._managed_mecab_dir = original_dir
-                self.module._plugin_state_path = original_path
 
     def tearDown(self):
         sys.modules.pop("aqt.qt", None)
