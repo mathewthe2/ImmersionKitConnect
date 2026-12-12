@@ -96,7 +96,7 @@ def _validate_plugin(plugin):
         for key in required
     ):
         raise ValueError("Invalid plugin entry in manifest.")
-    if plugin["package_type"] not in ("ankiaddon", "zip", "file"):
+    if plugin["package_type"] not in ("ankiaddon", "zip", "file", "managed_mecab"):
         raise ValueError("Unsupported plugin package type.")
     if not plugin["source_url"].startswith("https://"):
         raise ValueError("Plugin URLs must use HTTPS.")
@@ -106,103 +106,118 @@ def _validate_plugin(plugin):
         raise ValueError("Anki add-on packages require a numeric Anki add-on id.")
 
 
-def _installed_plugin(plugin):
-    addon_id = str(plugin.get("anki_addon_id", ""))
-    if not addon_id:
-        return False
-    try:
-        return addon_id in mw.addonManager.allAddons()
-    except Exception:
-        try:
-            from aqt.addons import getUserAddonsFolder
-            return os.path.isdir(os.path.join(getUserAddonsFolder(), addon_id))
-        except Exception:
-            return False
+def _managed_mecab_dir():
+    from pathlib import Path
+    return Path(mw.pm.profileFolder()) / 'immersionkitconnect' / 'plugins' / 'mecab-unidic'
 
+def _plugin_state_path():
+    return _managed_mecab_dir() / 'install.json'
+
+def _installed_plugin(plugin):
+    if plugin.get('package_type') == 'managed_mecab':
+        support = _managed_mecab_dir() / 'support'
+        required = ('dicrc', 'mecabrc', 'sys.dic', 'unk.dic', 'matrix.bin', 'char.bin', 'model.bin')
+        try:
+            state = json.loads(_plugin_state_path().read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return False
+        return state.get('version') == plugin.get('version') and support.is_dir() and all((support / name).is_file() for name in required)
+    addon_id = str(plugin.get('anki_addon_id', ''))
+    return bool(addon_id and addon_id in mw.addonManager.allAddons())
 
 def _plugin_enabled(plugin):
-    addon_id = str(plugin.get("anki_addon_id", ""))
-    if not addon_id:
-        return False
-    is_enabled = getattr(mw.addonManager, "isEnabled", None)
-    if callable(is_enabled):
+    if plugin.get('package_type') == 'managed_mecab':
+        if not _installed_plugin(plugin):
+            return False
         try:
-            return bool(is_enabled(addon_id))
-        except Exception:
-            pass
-    disabled = set(_global_config().get("disabled_external_plugins", []))
-    return addon_id not in disabled
+            state = json.loads(_plugin_state_path().read_text(encoding='utf-8'))
+            return bool(state.get('enabled', True))
+        except (OSError, ValueError):
+            return False
+    addon_id = str(plugin.get('anki_addon_id', ''))
+    return bool(addon_id and mw.addonManager.isEnabled(addon_id))
 
 def _set_plugin_enabled(plugin, enabled):
-    addon_id = str(plugin.get("anki_addon_id", ""))
+    if plugin.get('package_type') == 'managed_mecab':
+        if not _installed_plugin(plugin):
+            raise ValueError('MeCab UniDic is not installed.')
+        state = json.loads(_plugin_state_path().read_text(encoding='utf-8'))
+        state['enabled'] = bool(enabled)
+        _plugin_state_path().write_text(json.dumps(state, indent=2) + '\n', encoding='utf-8')
+        return
+    addon_id = str(plugin.get('anki_addon_id', ''))
     if not addon_id:
-        raise ValueError("This plugin does not expose an Anki add-on id.")
-    config = _global_config()
-    disabled = set(str(value) for value in config.get("disabled_external_plugins", []))
-    if enabled:
-        disabled.discard(addon_id)
-    else:
-        disabled.add(addon_id)
-    config["disabled_external_plugins"] = sorted(disabled)
-    _write_global_config(config)
-    # The Add-on Manager's enabled/disabled state is the source of truth.
-    # Use Anki's public API when available; stored preference is only fallback.
-    setter = getattr(mw.addonManager, "setEnabled", None)
-    if callable(setter):
-        setter(addon_id, bool(enabled))
+        raise ValueError('This plugin does not expose an Anki add-on id.')
+    mw.addonManager.toggleEnabled(addon_id, bool(enabled))
 
-
-def _install_ankiaddon(plugin, progress):
-    """Stream the package to a temporary file then delegate installation to Anki."""
-    url = plugin["source_url"]
-    request = urllib.request.Request(
-        url,
-        headers={"User-Agent": "ImmersionKitConnect-PluginManager"},
-    )
-    with urllib.request.urlopen(request, timeout=60) as response:
-        total = int(response.headers.get("Content-Length", "0") or 0)
-        fd, temp_path = tempfile.mkstemp(
-            prefix="immersionkitconnect-", suffix=".ankiaddon"
-        )
-        downloaded = 0
+def _install_managed_mecab(plugin, progress):
+    import shutil
+    import zipfile
+    from datetime import datetime, timezone
+    request = urllib.request.Request(plugin['source_url'], headers={'User-Agent': 'ImmersionKitConnect-PluginManager'})
+    target = _managed_mecab_dir()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, archive_path = tempfile.mkstemp(prefix='ik-mecab-', suffix='.ankiaddon', dir=str(target.parent))
+    os.close(fd)
+    staging = target.parent / '.mecab-unidic-staging'
+    try:
+        with urllib.request.urlopen(request, timeout=120) as response, open(archive_path, 'wb') as output:
+            total = int(response.headers.get('Content-Length', '0') or 0)
+            received = 0
+            while True:
+                chunk = response.read(DOWNLOAD_CHUNK_SIZE)
+                if not chunk:
+                    break
+                output.write(chunk)
+                received += len(chunk)
+                progress.setRange(0, 100 if total else 0)
+                if total:
+                    progress.setValue(min(99, int(received * 100 / total)))
+                progress.setLabelText('Downloading {} ({:.1f} MB)'.format(plugin['name'], received / 1048576))
+                if progress.wasCanceled():
+                    raise InterruptedError('Plugin installation cancelled.')
+        with zipfile.ZipFile(archive_path) as archive:
+            bad = archive.testzip()
+            if bad:
+                raise ValueError('Downloaded MeCab archive is corrupt: {}'.format(bad))
+            names = archive.namelist()
+            required = ('support/dicrc', 'support/mecabrc', 'support/sys.dic', 'support/unk.dic', 'support/matrix.bin', 'support/char.bin', 'support/model.bin')
+            missing = [name for name in required if name not in names]
+            if missing:
+                raise ValueError('MeCab archive is missing required files: {}'.format(', '.join(missing)))
+            if staging.exists():
+                shutil.rmtree(staging)
+            staging.mkdir(parents=True)
+            for member in names:
+                if not member.startswith('support/') or member.endswith('/'):
+                    continue
+                basename = os.path.basename(member)
+                if basename:
+                    with archive.open(member) as source, open(staging / basename, 'wb') as output:
+                        shutil.copyfileobj(source, output, length=1024 * 1024)
+        target.mkdir(parents=True, exist_ok=True)
+        support = target / 'support'
+        if support.exists():
+            shutil.rmtree(support)
+        staging.rename(support)
+        state = {'id': plugin['id'], 'version': plugin['version'], 'enabled': bool(plugin.get('enabled_by_default', True)), 'installed_at': datetime.now(timezone.utc).isoformat()}
+        _plugin_state_path().write_text(json.dumps(state, indent=2) + '\n', encoding='utf-8')
+        progress.setValue(100)
+    except Exception:
+        if staging.exists():
+            shutil.rmtree(staging, ignore_errors=True)
+        raise
+    finally:
         try:
-            with os.fdopen(fd, "wb") as output:
-                while True:
-                    chunk = response.read(DOWNLOAD_CHUNK_SIZE)
-                    if not chunk:
-                        break
-                    output.write(chunk)
-                    downloaded += len(chunk)
-                    if total:
-                        progress.setRange(0, 100)
-                        progress.setValue(min(99, int(downloaded * 100 / total)))
-                    else:
-                        # Indeterminate until the server reports a content length.
-                        progress.setRange(0, 0)
-                    progress.setLabelText(
-                        "Downloading {} ({:.1f} MB)".format(
-                            plugin["name"], downloaded / (1024 * 1024)
-                        )
-                    )
-                    if progress.wasCanceled():
-                        raise InterruptedError("Plugin installation cancelled.")
-            progress.setValue(100)
-            # Anki versions expose installAddonFromZip in some releases and
-            # install in others. Keep the compatibility lookup explicit.
-            installer = (
-                getattr(mw.addonManager, "installAddonFromZip", None)
-                or getattr(mw.addonManager, "install", None)
-            )
-            if not callable(installer):
-                raise RuntimeError(
-                    "This Anki version does not expose a supported add-on installer."
-                )
-            installer(temp_path)
-        finally:
-            try:
-                os.remove(temp_path)
-            except OSError:
-                pass
+            os.remove(archive_path)
+        except OSError:
+            pass
+
+def _remove_managed_mecab(plugin):
+    import shutil
+    directory = _managed_mecab_dir()
+    if directory.exists():
+        shutil.rmtree(directory)
 
 
 class _ManifestRefreshWorker(QThread):
@@ -258,8 +273,7 @@ class PluginsTab(QWidget):
         layout.addWidget(self.table, 1)
 
         self.help_label = QLabel(
-            "Plugins are installed as separate Anki add-ons. Anki may require "
-            "a restart before a newly installed plugin can be used.",
+            "Managed plugin files are stored with ImmersionKitConnect and can be removed here.",
             self,
         )
         self.help_label.setWordWrap(True)
@@ -322,10 +336,12 @@ class PluginsTab(QWidget):
             self.table.setItem(
                 row, 3, QTableWidgetItem("Installed" if installed else "Not installed")
             )
-            action = QPushButton("Installed" if installed else "Install", self.table)
-            action.setEnabled(not installed)
+            action = QPushButton("Remove" if installed and plugin.get("package_type") == "managed_mecab" else ("Installed" if installed else "Install"), self.table)
+            action.setEnabled((installed and plugin.get("package_type") == "managed_mecab") or not installed)
             action.clicked.connect(
-                lambda checked=False, item=plugin: self.install_plugin(item)
+                (lambda checked=False, item=plugin: self.remove_plugin(item))
+                if installed and plugin.get("package_type") == "managed_mecab"
+                else (lambda checked=False, item=plugin: self.install_plugin(item))
             )
             self.table.setCellWidget(row, 4, action)
         self.table.resizeColumnsToContents()
@@ -336,52 +352,42 @@ class PluginsTab(QWidget):
     def _toggle_plugin(self, plugin, enabled):
         try:
             _set_plugin_enabled(plugin, enabled)
-            QMessageBox.information(
-                self, "Plugin setting changed",
-                "The enabled state was updated. Restart Anki if the plugin "
-                "does not respond immediately.",
-            )
+            QMessageBox.information(self, 'Plugin setting changed', '{} has been {}.'.format(plugin['name'], 'enabled' if enabled else 'disabled'))
         except Exception as error:
-            QMessageBox.warning(self, "Plugin", str(error))
-            self._populate({"plugins": self._plugins})
+            QMessageBox.warning(self, 'Plugin', str(error))
+            self._populate({'plugins': self._plugins})
+
+    def remove_plugin(self, plugin):
+        answer = QMessageBox.question(self, 'Remove plugin', 'Remove {} and its managed files?'.format(plugin['name']))
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            _remove_managed_mecab(plugin)
+            self._populate({'plugins': self._plugins})
+            QMessageBox.information(self, 'Plugin removed', '{} was removed. No Anki restart is required.'.format(plugin['name']))
+        except Exception as error:
+            QMessageBox.critical(self, 'Plugin removal failed', str(error))
 
     def install_plugin(self, plugin):
-        if plugin.get("package_type") != "ankiaddon":
-            QMessageBox.warning(
-                self, "Plugin installer",
-                "This package format is listed in the registry but does not "
-                "yet have an installer.",
-            )
+        if plugin.get('package_type') == 'managed_mecab':
+            self._run_managed_install(plugin)
             return
+        QMessageBox.warning(self, 'Plugin installer', 'There is no installer for this package type.')
 
-        progress = QProgressDialog(
-            "Preparing {}…".format(plugin["name"]),
-            "Cancel",
-            0,
-            100,
-            self,
-        )
-        progress.setWindowTitle("Installing plugin")
+    def _run_managed_install(self, plugin):
+        progress = QProgressDialog('Preparing {}…'.format(plugin['name']), 'Cancel', 0, 100, self)
+        progress.setWindowTitle('Installing plugin')
         progress.setWindowModality(Qt.WindowModality.WindowModal)
         progress.setMinimumDuration(0)
         progress.setAutoClose(False)
         progress.setAutoReset(False)
         try:
-            _install_ankiaddon(plugin, progress)
-            _set_plugin_enabled(plugin, bool(plugin.get("enabled_by_default", True)))
-            progress.close()
-            self._populate({"plugins": self._plugins})
-            QMessageBox.information(
-                self, "Plugin installed",
-                "{} was downloaded and passed to Anki's add-on installer. "
-                "Restart Anki to load it.".format(plugin["name"]),
-            )
+            _install_managed_mecab(plugin, progress)
+            self._populate({'plugins': self._plugins})
+            QMessageBox.information(self, 'Plugin installed', '{} is installed inside ImmersionKitConnect. Use the managed runtime adapter; no separate Anki add-on was registered.'.format(plugin['name']))
         except InterruptedError:
-            progress.close()
-            QMessageBox.information(self, "Installation cancelled", "The download was cancelled.")
+            QMessageBox.information(self, 'Installation cancelled', 'The download was cancelled.')
         except Exception as error:
+            QMessageBox.critical(self, 'Plugin installation failed', 'Could not install {}.\n\n{}'.format(plugin['name'], error))
+        finally:
             progress.close()
-            QMessageBox.critical(
-                self, "Plugin installation failed",
-                "Could not install {}.\n\n{}".format(plugin["name"], error),
-            )
