@@ -8,9 +8,9 @@ import json
 import os
 import tempfile
 import urllib.request
-from pathlib import Path
 
 from aqt import mw
+from aqt.qt import QThread, pyqtSignal
 from aqt.qt import (
     Qt,
     QAbstractItemView,
@@ -26,7 +26,6 @@ from aqt.qt import (
     QWidget,
 )
 
-from .profiles import _read_config
 
 REGISTRY_URL = (
     "https://raw.githubusercontent.com/mathewthe2/ImmersionKitConnect/"
@@ -121,14 +120,14 @@ def _plugin_enabled(plugin):
     addon_id = str(plugin.get("anki_addon_id", ""))
     if not addon_id:
         return False
-    try:
-        disabled = set(mw.addonManager.getConfig("immersionkitconnect").get(
-            "disabled_external_plugins", []
-        ))
-        return addon_id not in disabled
-    except Exception:
-        return True
-
+    is_enabled = getattr(mw.addonManager, "isEnabled", None)
+    if callable(is_enabled):
+        try:
+            return bool(is_enabled(addon_id))
+        except Exception:
+            pass
+    disabled = set(_global_config().get("disabled_external_plugins", []))
+    return addon_id not in disabled
 
 def _set_plugin_enabled(plugin, enabled):
     addon_id = str(plugin.get("anki_addon_id", ""))
@@ -184,7 +183,6 @@ def _install_ankiaddon(plugin, progress):
                     if progress.wasCanceled():
                         raise InterruptedError("Plugin installation cancelled.")
             progress.setValue(100)
-            installer = getattr(mw.addonManager, "install, None)", None)
             # Anki versions expose installAddonFromZip in some releases and
             # install in others. Keep the compatibility lookup explicit.
             installer = (
@@ -202,6 +200,35 @@ def _install_ankiaddon(plugin, progress):
             except OSError:
                 pass
 
+
+class _ManifestRefreshWorker(QThread):
+    finished_manifest = pyqtSignal(object, object)
+
+    def run(self):
+        try:
+            self.finished_manifest.emit(_fetch_manifest(), None)
+        except Exception as error:
+            self.finished_manifest.emit(None, error)
+
+
+def refresh_manifest_on_start():
+    """Refresh the registry off the UI thread; persist only valid manifests."""
+    worker = _ManifestRefreshWorker(mw)
+    mw._immersionkitconnect_manifest_worker = worker
+
+    def _finished(manifest, error):
+        if manifest is not None:
+            config = _global_config()
+            config[MANIFEST_CACHE_KEY] = manifest
+            from datetime import datetime, timezone
+            config[MANIFEST_UPDATED_KEY] = datetime.now(timezone.utc).isoformat()
+            _write_global_config(config)
+        elif error:
+            print("ImmersionKitConnect: plugin manifest refresh failed: {}".format(error))
+        mw._immersionkitconnect_manifest_worker = None
+
+    worker.finished_manifest.connect(_finished)
+    worker.start()
 
 class PluginsTab(QWidget):
     HEADERS = ("Plugin name", "Version", "Enabled", "Installed", "Action")
@@ -239,33 +266,35 @@ class PluginsTab(QWidget):
         try:
             manifest = get_manifest(use_cache=True)
             self._populate(manifest)
-            self.refresh_registry(show_errors=False)
         except Exception as error:
             self.status_label.setText("Could not load plugin registry: {}".format(error))
 
-    def refresh_registry(self, checked=False, show_errors=True):
+    def refresh_registry(self, checked=False):
         self.refresh_button.setEnabled(False)
-        try:
-            manifest = get_manifest(use_cache=False)
-            self._populate(manifest)
-            self.status_label.setText(
-                "{} plugin(s) available · registry refreshed".format(
-                    len(self._plugins)
-                )
-            )
-        except Exception as error:
-            if show_errors:
-                QMessageBox.warning(
-                    self, "Plugin Registry",
-                    "Could not refresh the plugin registry. The cached list is "
-                    "still available.\n\n{}".format(error),
-                )
-            self.status_label.setText(
-                "Showing cached registry; refresh failed."
-            )
-        finally:
-            self.refresh_button.setEnabled(True)
+        self.status_label.setText("Refreshing plugin registry…")
+        self._refresh_worker = _ManifestRefreshWorker(self)
+        self._refresh_worker.finished_manifest.connect(self._on_registry_refreshed)
+        self._refresh_worker.start()
 
+    def _on_registry_refreshed(self, manifest, error):
+        self.refresh_button.setEnabled(True)
+        if error is not None:
+            self.status_label.setText("Showing cached registry; refresh failed.")
+            QMessageBox.warning(
+                self, "Plugin Registry",
+                "Could not refresh the plugin registry. The cached list is "
+                "still available.\n\n{}".format(error),
+            )
+            return
+        config = _global_config()
+        config[MANIFEST_CACHE_KEY] = manifest
+        from datetime import datetime, timezone
+        config[MANIFEST_UPDATED_KEY] = datetime.now(timezone.utc).isoformat()
+        _write_global_config(config)
+        self._populate(manifest)
+        self.status_label.setText(
+            "{} plugin(s) available · registry refreshed".format(len(self._plugins))
+        )
     def _populate(self, manifest):
         self._plugins = manifest.get("plugins", [])
         self.table.setRowCount(len(self._plugins))
@@ -335,8 +364,7 @@ class PluginsTab(QWidget):
         progress.setAutoReset(False)
         try:
             _install_ankiaddon(plugin, progress)
-            if plugin.get("enabled_by_default", True):
-                _set_plugin_enabled(plugin, True)
+            _set_plugin_enabled(plugin, bool(plugin.get("enabled_by_default", True)))
             progress.close()
             self._populate({"plugins": self._plugins})
             QMessageBox.information(
