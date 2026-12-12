@@ -81,3 +81,13 @@ class PluginManifestTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_managed_mecab_is_not_validated_as_an_anki_addon(self):
+        self.module._validate_plugin({
+            "id": "mecab-unidic",
+            "name": "MeCab UniDic",
+            "version": "3.1.0",
+            "source_url": "https://example.com/MecabUnidic3.1.0.ankiaddon",
+            "package_type": "managed_mecab",
+        })
+
