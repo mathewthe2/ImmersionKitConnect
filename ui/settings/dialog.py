@@ -16,6 +16,7 @@ from aqt.qt import (
 )
 
 from .dictionaries import DictionariesTab
+from .plugins import PluginsTab
 from .preferences import (
     apply_lookup_shortcut,
     get_lookup_shortcut,
@@ -114,6 +115,9 @@ class ImmersionKitSettings(QDialog):
 
         self.dictionaries_tab = DictionariesTab(dictionary_service, self)
         self.tabs.addTab(self.dictionaries_tab, "Dictionaries")
+
+        self.plugins_tab = PluginsTab(self)
+        self.tabs.addTab(self.plugins_tab, "Plugins")
 
         layout.addWidget(self.tabs)
         buttons = QHBoxLayout()
