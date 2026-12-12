@@ -273,8 +273,7 @@ class PluginsTab(QWidget):
         layout.addWidget(self.table, 1)
 
         self.help_label = QLabel(
-            "Plugins are installed as separate Anki add-ons. Anki may require "
-            "a restart before a newly installed plugin can be used.",
+            "Managed plugin files are stored with ImmersionKitConnect and can be removed here.",
             self,
         )
         self.help_label.setWordWrap(True)
