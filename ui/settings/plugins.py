@@ -7,7 +7,6 @@ files in Anki's normal add-on directory rather than nesting them in this add-on.
 import json
 import os
 import tempfile
-import zipfile
 import urllib.request
 
 from aqt import mw
@@ -121,6 +120,12 @@ def _plugin_enabled(plugin):
     addon_id = str(plugin.get("anki_addon_id", ""))
     if not addon_id:
         return False
+    is_enabled = getattr(mw.addonManager, "isEnabled", None)
+    if callable(is_enabled):
+        try:
+            return bool(is_enabled(addon_id))
+        except Exception:
+            pass
     disabled = set(_global_config().get("disabled_external_plugins", []))
     return addon_id not in disabled
 
@@ -178,15 +183,15 @@ def _install_ankiaddon(plugin, progress):
                     if progress.wasCanceled():
                         raise InterruptedError("Plugin installation cancelled.")
             progress.setValue(100)
-            with zipfile.ZipFile(temp_path) as archive:
-                bad_member = archive.testzip()
-                if bad_member:
-                    raise ValueError("Downloaded add-on archive is corrupt: {}".format(bad_member))
-            installer = getattr(mw.addonManager, "installAddonFromZip", None)
+            # Anki versions expose installAddonFromZip in some releases and
+            # install in others. Keep the compatibility lookup explicit.
+            installer = (
+                getattr(mw.addonManager, "installAddonFromZip", None)
+                or getattr(mw.addonManager, "install", None)
+            )
             if not callable(installer):
                 raise RuntimeError(
-                    "This Anki version does not expose installAddonFromZip. "
-                    "Please install the downloaded .ankiaddon through Tools → Add-ons."
+                    "This Anki version does not expose a supported add-on installer."
                 )
             installer(temp_path)
         finally:
