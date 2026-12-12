@@ -191,10 +191,11 @@ def _install_managed_mecab(plugin, progress):
             for member in names:
                 if not member.startswith('support/') or member.endswith('/'):
                     continue
-                basename = os.path.basename(member)
-                if basename:
-                    with archive.open(member) as source, open(staging / basename, 'wb') as output:
-                        shutil.copyfileobj(source, output, length=1024 * 1024)
+                relative = member[len('support/'):]
+                destination = staging / relative
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                with archive.open(member) as source, open(destination, 'wb') as output:
+                    shutil.copyfileobj(source, output, length=1024 * 1024)
         target.mkdir(parents=True, exist_ok=True)
         support = target / 'support'
         backup = target / '.support-backup'
