@@ -1,9 +1,7 @@
 """Immersion Kit search engine for the reviewer popup."""
 import html
 import json
-import base64
-import mimetypes
-from urllib.parse import urlencode, quote
+from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 
@@ -28,69 +26,28 @@ API_BASE = "https://apiv2.immersionkit.com"
 
 
 def _media_url(value):
-    """Return an absolute media URL, accepting URL strings or URL objects."""
+    """Only accept an absolute media URL returned by the Immersion Kit API."""
     if isinstance(value, str):
         candidate = value.strip()
-        return candidate if candidate.startswith(("https://", "http://")) else ""
+        if candidate.startswith(("https://", "http://")):
+            return candidate
     if isinstance(value, dict):
-        for key in ("url", "src", "image_url", "sound_url", "original_url",
-                    "proxy_url", "download_url", "path"):
+        for key in ("url", "src", "href"):
             candidate = _media_url(value.get(key))
             if candidate:
                 return candidate
     return ""
 
 
-def _legacy_media_url(item, field):
-    """Build the actual object-storage URL used by Immersion Kit media records.
-
-    The v2 search response commonly returns image/sound as filenames plus
-    media and title path components, rather than absolute URLs.
-    """
-    filename = item.get(field)
-    media = item.get("media")
-    title = item.get("title")
-    if not all(isinstance(value, str) and value.strip()
-               for value in (filename, media, title)):
-        return ""
-    return "https://us-southeast-1.linodeobjects.com/immersionkit/media/{}/{}/media/{}".format(
-        quote(media.strip(), safe=""),
-        quote(title.strip(), safe=""),
-        quote(filename.strip(), safe=""),
-    )
-
-
-def _download_as_data_uri(url, fallback_mime):
-    """Fetch media in Python and embed it, avoiding WebView remote-media/CORS issues."""
-    if not url:
-        return ""
-    request = Request(url, headers={
-        "User-Agent": "ImmersionKitConnect",
-        "Accept": "*/*",
-    })
-    try:
-        with urlopen(request, timeout=8) as response:
-            content = response.read(12 * 1024 * 1024 + 1)
-            if len(content) > 12 * 1024 * 1024:
-                return ""
-            content_type = response.headers.get_content_type()
-        if not content:
-            return ""
-        if not content_type or content_type == "application/octet-stream":
-            content_type = mimetypes.guess_type(url)[0] or fallback_mime
-        return "data:{};base64,{}".format(
-            content_type, base64.b64encode(content).decode("ascii")
-        )
-    except Exception:
-        return ""
-
-
-def _first_media_url(item, keys, legacy_field):
-    for key in keys:
-        candidate = _media_url(item.get(key))
-        if candidate:
-            return candidate
-    return _legacy_media_url(item, legacy_field)
+def _media_fields(item):
+    """Read the API's documented image/sound fields, including URL wrappers."""
+    image = _media_url(item.get("image"))
+    sound = _media_url(item.get("sound"))
+    # Accept explicit aliases for compatible API responses, but never
+    # manufacture an object-storage URL from an index ID or guessed title.
+    image = image or _media_url(item.get("image_url")) or _media_url(item.get("thumbnail_url"))
+    sound = sound or _media_url(item.get("sound_url")) or _media_url(item.get("audio_url"))
+    return image, sound
 
 
 def render(query, settings):
@@ -148,28 +105,22 @@ def render(query, settings):
             item.get("title") or item.get("deck") or item.get("index") or "Immersion Kit"
         ))
         translation = html.escape(str(item.get("translation") or item.get("meaning") or ""))
-        image_url = _first_media_url(
-            item, ("image_url", "image", "thumbnail_url", "thumbnail"), "image"
-        )
-        sound_url = _first_media_url(
-            item, ("sound_url", "sound", "audio_url", "audio"), "sound"
-        )
+        image_url, sound_url = _media_fields(item)
 
         media_html = ""
         if image_url:
-            image_data = _download_as_data_uri(image_url, "image/jpeg")
-            if image_data:
-                media_html += (
-                    '<p><img src="{}" alt="" '
-                    'style="max-width:100%;height:auto;display:block"></p>'
-                ).format(image_data)
+            media_html += (
+                '<p class="ik-media-image-wrap">'
+                '<img class="ik-media-image" loading="lazy" src="{}" alt="" '
+                'style="max-width:100%;height:auto;display:block">'
+                '</p>'
+            ).format(html.escape(image_url, quote=True))
         if sound_url:
-            sound_data = _download_as_data_uri(sound_url, "audio/mpeg")
-            if sound_data:
-                media_html += (
-                    '<p><audio controls preload="none" '
-                    'style="width:100%" src="{}"></audio></p>'
-                ).format(sound_data)
+            media_html += (
+                '<p><button type="button" class="ik-play-audio" '
+                'data-audio-url="{}">▶ Play audio</button>'
+                '<span class="ik-audio-status" aria-live="polite"></span></p>'
+            ).format(html.escape(sound_url, quote=True))
 
         cards.append(
             "<article style='padding:10px 0;border-bottom:1px solid #888'>"
@@ -187,34 +138,79 @@ def render(query, settings):
     (function () {
       if (window.__ikMediaControlsInstalled) return;
       window.__ikMediaControlsInstalled = true;
+      var activeAudio = null;
+      var activeButton = null;
+
       document.addEventListener('click', function(event) {
-        const button = event.target.closest
+        var button = event.target.closest
           ? event.target.closest('.ik-play-audio') : null;
         if (!button) return;
-        const audio = document.getElementById(button.getAttribute('data-audio-id'));
-        if (!audio) return;
-        if (!audio.paused) {
-          audio.pause();
+
+        event.preventDefault();
+        var url = button.getAttribute('data-audio-url') || '';
+        var status = button.parentElement.querySelector('.ik-audio-status');
+        if (!url) return;
+
+        if (activeAudio && activeButton === button) {
+          activeAudio.pause();
+          activeAudio.currentTime = 0;
+          activeAudio = null;
+          activeButton = null;
           button.textContent = '▶ Play audio';
           return;
         }
-        document.querySelectorAll('audio').forEach(function(other) {
-          if (other !== audio) {
-            other.pause();
-            const otherButton = document.querySelector(
-              '.ik-play-audio[data-audio-id="' + other.id + '"]'
-            );
-            if (otherButton) otherButton.textContent = '▶ Play audio';
+
+        if (activeAudio) {
+          activeAudio.pause();
+          activeAudio.currentTime = 0;
+          if (activeButton) activeButton.textContent = '▶ Play audio';
+        }
+
+        var audio = new Audio(url);
+        activeAudio = audio;
+        activeButton = button;
+        if (status) status.textContent = '';
+
+        audio.onended = function() {
+          if (activeAudio === audio) {
+            activeAudio = null;
+            activeButton = null;
+            button.textContent = '▶ Play audio';
           }
-        });
-        audio.play().then(function() {
+        };
+        audio.onerror = function() {
+          if (activeAudio === audio) {
+            activeAudio = null;
+            activeButton = null;
+            button.textContent = '▶ Play audio';
+            if (status) status.textContent = ' Audio could not be loaded';
+          }
+        };
+
+        var playback = audio.play();
+        if (playback && playback.then) {
+          playback.then(function() {
+            button.textContent = '❚❚ Pause audio';
+          }).catch(function() {
+            if (activeAudio === audio) {
+              activeAudio = null;
+              activeButton = null;
+            }
+            button.textContent = '▶ Play audio';
+            if (status) status.textContent = ' Playback failed';
+          });
+        } else {
           button.textContent = '❚❚ Pause audio';
-        }).catch(function() {
-          button.textContent = '▶ Play audio';
-        });
-        audio.onended = function() { button.textContent = '▶ Play audio'; };
-        audio.onerror = function() { button.textContent = '▶ Play audio'; };
-      });
+        }
+      }, true);
+
+      document.addEventListener('error', function(event) {
+        var image = event.target;
+        if (image && image.classList && image.classList.contains('ik-media-image')) {
+          var wrap = image.closest('.ik-media-image-wrap');
+          if (wrap) wrap.remove();
+        }
+      }, true);
     })();
     </script>
     """
