@@ -1,3 +1,4 @@
+import json
 import html
 from collections import OrderedDict
 from html.parser import HTMLParser
@@ -112,6 +113,7 @@ class ReviewerDictionaryPopup(QDialog):
         self._current_word = ""
         self._active_engine_id = "dictionary"
         self._massif_max_results = 0
+        self._massif_loading = False
         self._engine_registry = get_engine_registry()
         self._engine_by_index = []
         self._history = []
@@ -341,19 +343,35 @@ class ReviewerDictionaryPopup(QDialog):
             if (window.__ikDictionaryLinksInstalled) return;
             window.__ikDictionaryLinksInstalled = true;
 
-            document.addEventListener("click", function (event) {
-                const moreButton = event.target.closest
-                    ? event.target.closest("[data-massif-more]")
-                    : null;
-                if (moreButton) {
-                    event.preventDefault();
-                    event.stopPropagation();
+            window.__ikAppendMassifResults = function (markup) {
+                const sentinel = document.querySelector("[data-massif-more]");
+                if (sentinel) {
+                    const template = document.createElement("template");
+                    template.innerHTML = markup;
+                    sentinel.replaceWith(template.content);
+                    observeMassifSentinel();
+                }
+            };
+
+            let massifObserver = null;
+            function observeMassifSentinel() {
+                const sentinel = document.querySelector("[data-massif-more]");
+                if (!sentinel || !("IntersectionObserver" in window)) return;
+                if (massifObserver) massifObserver.disconnect();
+                massifObserver = new IntersectionObserver(function (entries) {
+                    if (!entries.some(entry => entry.isIntersecting)) return;
+                    const target = entries[0].target;
+                    if (target.dataset.loading === "true") return;
+                    target.dataset.loading = "true";
                     if (typeof pycmd === "function") {
                         pycmd("immersionkitconnect:massif-more");
                     }
-                    return;
-                }
+                }, { root: null, rootMargin: "250px 0px", threshold: 0 });
+                massifObserver.observe(sentinel);
+            }
+            observeMassifSentinel();
 
+            document.addEventListener("click", function (event) {
                 const anchor = event.target.closest
                     ? event.target.closest("a")
                     : null;
@@ -513,8 +531,12 @@ class ReviewerDictionaryPopup(QDialog):
             )
 
     def load_more_massif(self):
-        """Fetch the next cumulative batch of Massif search results."""
-        if self._active_engine_id != "massif" or not self._current_word:
+        """Append the next Massif result batch without resetting scroll."""
+        if (
+            self._active_engine_id != "massif"
+            or not self._current_word
+            or self._massif_loading
+        ):
             return
         engine = self._engine_registry.get("massif")
         if engine is None:
@@ -524,18 +546,34 @@ class ReviewerDictionaryPopup(QDialog):
             batch_size = max(1, min(100, int(settings.get("limit", 10))))
         except (TypeError, ValueError):
             batch_size = 10
-        next_limit = min(10000, (self._massif_max_results or batch_size) + batch_size)
-        if next_limit == self._massif_max_results:
+
+        current_limit = self._massif_max_results or batch_size
+        next_limit = min(10000, current_limit + batch_size)
+        if next_limit <= current_limit:
             return
-        self._massif_max_results = next_limit
+
+        self._massif_loading = True
         word = self._current_word
         engine_id = self._active_engine_id
-        cache_key = "{}:{}".format(engine_id, word)
-        body = self._render_active_engine_body(word, engine_id)
+        body = engine.module.render(
+            word,
+            settings,
+            max_results=next_limit,
+            offset=current_limit,
+        )
         if word != self._current_word or engine_id != self._active_engine_id:
+            self._massif_loading = False
             return
-        self.webview.setHtml(self._document(body))
-        QTimer.singleShot(100, self._reset_scroll_position)
+
+        self._massif_max_results = next_limit
+        javascript = (
+            "if (window.__ikAppendMassifResults) "
+            "window.__ikAppendMassifResults({});"
+        ).format(json.dumps(str(body or "")))
+        self.webview.page().runJavaScript(
+            javascript,
+            lambda _result: setattr(self, "_massif_loading", False),
+        )
 
     def _render_lookup_body(self, word):
         db = None
