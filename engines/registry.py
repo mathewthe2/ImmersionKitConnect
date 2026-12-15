@@ -1,5 +1,4 @@
 """Discover bundled, user-installed, and profile-configured search engines."""
-import html
 import importlib.util
 import os
 import re
