@@ -128,4 +128,6 @@ def render(query, settings):
     });
     </script>
     """
-    return header + "".join(cards) + script or header + "<p>No renderable results.</p>"
+    if not cards:
+        return header + "<p>No renderable results.</p>"
+    return header + "".join(cards) + script
