@@ -459,7 +459,7 @@ class ReviewerDictionaryPopup(QDialog):
                 requested_url = requested().toString()
             except RuntimeError:
                 pass
-        return "Target URL: {}\\nRequested URL: {}\\nCurrent URL: {}".format(
+        return "Target URL: {}\nRequested URL: {}\nCurrent URL: {}".format(
             self._webpage_target_url or "(unknown)",
             requested_url or "(not available)",
             current_url or "(not available)",
@@ -500,12 +500,12 @@ class ReviewerDictionaryPopup(QDialog):
         if not self._is_remote_webpage_url():
             self._set_webpage_status(
                 "Local Anki placeholder loaded; remote navigation has not "
-                "started.\\n" + self._webpage_status_context()
+                "started.\n" + self._webpage_status_context()
             )
             return
         if ok:
             self._set_webpage_status(
-                "Remote page load finished successfully.\\n"
+                "Remote page load finished successfully.\n"
                 + self._webpage_status_context()
             )
         else:
@@ -515,7 +515,7 @@ class ReviewerDictionaryPopup(QDialog):
                     "provide a loading error. See the URL details below."
                 )
             self._set_webpage_status(
-                "REMOTE LOAD FAILED\\n{}\\n{}".format(
+                "REMOTE LOAD FAILED\n{}\n{}".format(
                     self._webpage_last_error, self._webpage_status_context()
                 )
             )
@@ -564,9 +564,9 @@ class ReviewerDictionaryPopup(QDialog):
                 "Error page: {}".format(is_error_page or "(unavailable)"),
                 "Failed URL: {}".format(info_url),
             ]
-            self._webpage_last_error = "\\n".join(details)
+            self._webpage_last_error = "\n".join(details)
             self._set_webpage_status(
-                "REMOTE LOAD ERROR\\n{}\\n{}".format(
+                "REMOTE LOAD ERROR\n{}\n{}".format(
                     self._webpage_last_error, self._webpage_status_context()
                 )
             )
