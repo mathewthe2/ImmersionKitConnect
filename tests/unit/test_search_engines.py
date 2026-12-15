@@ -11,8 +11,10 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 class _AddonManager:
     def __init__(self):
         self.config = {"profiles": {"Default": {}}, "active_profile": "Default"}
+
     def getConfig(self, _name):
         return self.config
+
     def writeConfig(self, _name, value):
         self.config = value
 
@@ -33,13 +35,12 @@ class SearchEnginesTest(unittest.TestCase):
         spec.loader.exec_module(self.profiles)
         sys.modules["ui.settings.profiles"] = self.profiles
         registry_path = PROJECT_ROOT / "engines" / "registry.py"
-        spec = importlib.util.spec_from_file_location("engine_registry_test", registry_path)
-        self.registry_module = importlib.util.module_from_spec(spec)
-        # Load as a package module so the relative import of base works.
         package = types.ModuleType("engines")
         package.__path__ = [str(PROJECT_ROOT / "engines")]
         sys.modules["engines"] = package
-        base_spec = importlib.util.spec_from_file_location("engines.base", PROJECT_ROOT / "engines" / "base.py")
+        base_spec = importlib.util.spec_from_file_location(
+            "engines.base", PROJECT_ROOT / "engines" / "base.py"
+        )
         base = importlib.util.module_from_spec(base_spec)
         sys.modules["engines.base"] = base
         base_spec.loader.exec_module(base)
@@ -71,13 +72,18 @@ class SearchEnginesTest(unittest.TestCase):
             self.registry_module.render_webpage_template("word", "https://example.com/?q={reading}")
 
     def test_cuhk_sample_uses_requested_template(self):
-        from urllib.parse import quote_from_bytes
-        query = "七"
-        url = (
-            "https://humanum.arts.cuhk.edu.hk/Lexis/lexi-can/search.php?q="
-            + quote_from_bytes(query.encode("big5"), safe="")
+        engine_path = PROJECT_ROOT / "search_engines" / "cuhk_lexican.py"
+        spec = importlib.util.spec_from_file_location("cuhk_lexican_test", engine_path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        # The supplied %A5%BB value is the Big5 encoding of 本, not 七.
+        rendered = module.render("本", {})
+        self.assertIn("q=%A5%BB", rendered)
+        self.assertIn(
+            "https://humanum.arts.cuhk.edu.hk/Lexis/lexi-can/search.php?q=",
+            rendered,
         )
-        self.assertTrue(url.endswith("q=%A5%BB"))
 
     def test_webpage_engines_are_saved_per_settings_profile(self):
         self.profiles.set_setting("webpage_search_engines", [{
