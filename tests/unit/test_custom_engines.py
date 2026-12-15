@@ -64,31 +64,21 @@ class CustomEnginesTest(unittest.TestCase):
         self.assertEqual(engine.defaults()["api_key"], "")
         self.assertEqual(engine.defaults()["limit"], 10)
 
-    def test_immersion_kit_resolves_legacy_media_filenames(self):
+    def test_immersion_kit_does_not_guess_legacy_media_filenames(self):
         module = self._load_module(
             PROJECT_ROOT / "custom_engines" / "immersion_kit.py",
             "immersion_kit_media_test",
         )
-        item = {
+        # The active Rust API is responsible for resolving filenames into
+        # complete object-storage URLs when show_url_in_media=true. The addon
+        # must not recreate paths using stale FastAPI metadata conventions.
+        image, sound = module._media_fields({
             "title": "howl_s_moving_castle",
             "image": "frame 01.jpg",
             "sound": "sentence.mp3",
-        }
-        metadata = {
-            "howl_s_moving_castle": {
-                "category": "anime",
-                "title": "Howl's Moving Castle",
-            }
-        }
-        image, sound = module._media_fields(item, metadata)
-        self.assertEqual(
-            image,
-            "https://immersionkit.s3.bhs.io.cloud.ovh.net/media/anime/Howl%27s%20Moving%20Castle/media/frame%2001.jpg",
-        )
-        self.assertEqual(
-            sound,
-            "https://immersionkit.s3.bhs.io.cloud.ovh.net/media/anime/Howl%27s%20Moving%20Castle/media/sentence.mp3",
-        )
+        })
+        self.assertEqual(image, "")
+        self.assertEqual(sound, "")
 
     def test_immersion_kit_preserves_absolute_media_urls(self):
         module = self._load_module(
