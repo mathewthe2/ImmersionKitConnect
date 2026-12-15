@@ -34,7 +34,7 @@ class Engine:
 def validate_engine_module(module):
     metadata = getattr(module, "ENGINE", None)
     if not isinstance(metadata, dict):
-        raise ValueError("Custom engine module must define an ENGINE dictionary.")
+        raise ValueError("Search engine module must define an ENGINE dictionary.")
     for key in ("id", "name", "description"):
         if not isinstance(metadata.get(key), str) or not metadata[key].strip():
             raise ValueError("Engine metadata requires a non-empty '{}'.".format(key))
@@ -64,7 +64,7 @@ def validate_engine_module(module):
             description=str(item.get("description") or ""),
         ))
     if not callable(getattr(module, "render", None)):
-        raise ValueError("Custom engine module must define render(query, settings).")
+        raise ValueError("Search engine module must define render(query, settings).")
     return Engine(
         id=engine_id,
         name=metadata["name"].strip(),
