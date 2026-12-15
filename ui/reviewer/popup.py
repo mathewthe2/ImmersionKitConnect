@@ -429,10 +429,39 @@ class ReviewerDictionaryPopup(QDialog):
             and host not in ("", "localhost", "127.0.0.1", "::1")
         )
 
+    @staticmethod
+    def _loading_info_value(info, name):
+        """Read a QWebEngineLoadingInfo value across Qt bindings."""
+        value = getattr(info, name, None)
+        if callable(value):
+            try:
+                value = value()
+            except (RuntimeError, TypeError):
+                return None
+        if value is None:
+            return None
+        if hasattr(value, "toString") and callable(value.toString):
+            try:
+                rendered = value.toString()
+                if rendered:
+                    return str(rendered)
+            except RuntimeError:
+                pass
+        return str(value)
+
     def _webpage_status_context(self):
+        page = self.webview.page()
         current_url = self._current_webpage_url().toString()
-        return "Target URL: {}\nCurrent URL: {}".format(
+        requested_url = ""
+        requested = getattr(page, "requestedUrl", None)
+        if callable(requested):
+            try:
+                requested_url = requested().toString()
+            except RuntimeError:
+                pass
+        return "Target URL: {}\\nRequested URL: {}\\nCurrent URL: {}".format(
             self._webpage_target_url or "(unknown)",
+            requested_url or "(not available)",
             current_url or "(not available)",
         )
 
@@ -471,22 +500,22 @@ class ReviewerDictionaryPopup(QDialog):
         if not self._is_remote_webpage_url():
             self._set_webpage_status(
                 "Local Anki placeholder loaded; remote navigation has not "
-                "started.\n" + self._webpage_status_context()
+                "started.\\n" + self._webpage_status_context()
             )
             return
         if ok:
             self._set_webpage_status(
-                "Remote page load finished successfully.\n"
+                "Remote page load finished successfully.\\n"
                 + self._webpage_status_context()
             )
         else:
-            self._webpage_last_error = (
-                "Qt WebEngine reported that the remote page failed to load. "
-                "Check the URL, redirects, TLS/certificate errors, and "
-                "the website's network response."
-            )
+            if not self._webpage_last_error:
+                self._webpage_last_error = (
+                    "Qt WebEngine reported loadFinished(False), but did not "
+                    "provide a loading error. See the URL details below."
+                )
             self._set_webpage_status(
-                "REMOTE LOAD FAILED\n{}\n{}".format(
+                "REMOTE LOAD FAILED\\n{}\\n{}".format(
                     self._webpage_last_error, self._webpage_status_context()
                 )
             )
@@ -509,24 +538,36 @@ class ReviewerDictionaryPopup(QDialog):
     def _on_webpage_loading_changed(self, info):
         if not self._webpage_debug_active:
             return
-        if not self._is_remote_webpage_url():
+
+        # Use the URL attached to this loading event. The WebView's current
+        # URL can still be the local Anki placeholder while Qt is reporting
+        # the remote request's failure.
+        info_url = self._loading_info_value(info, "url")
+        try:
+            event_url = QUrl(info_url) if info_url else None
+        except (RuntimeError, TypeError):
+            event_url = None
+        if event_url is None or not self._is_remote_webpage_url(event_url):
             return
-        error = getattr(info, "errorString", None)
-        if callable(error):
-            error = error()
-        if error:
-            domain = getattr(info, "errorDomain", None)
-            if callable(domain):
-                domain = domain()
-            status = getattr(info, "status", None)
-            if callable(status):
-                status = status()
-            self._webpage_last_error = str(error)
+
+        error = self._loading_info_value(info, "errorString")
+        domain = self._loading_info_value(info, "errorDomain")
+        code = self._loading_info_value(info, "errorCode")
+        status = self._loading_info_value(info, "status")
+        is_error_page = self._loading_info_value(info, "isErrorPage")
+        if error or is_error_page == "True":
+            details = [
+                "Error: {}".format(error or "(no error string supplied)"),
+                "Error domain: {}".format(domain or "(unavailable)"),
+                "Error code: {}".format(code or "(unavailable)"),
+                "Load status: {}".format(status or "(unavailable)"),
+                "Error page: {}".format(is_error_page or "(unavailable)"),
+                "Failed URL: {}".format(info_url),
+            ]
+            self._webpage_last_error = "\\n".join(details)
             self._set_webpage_status(
-                "REMOTE LOAD ERROR\n{}\nError domain: {}\n"
-                "Load status: {}\n{}".format(
-                    error, domain or "unknown", status or "unknown",
-                    self._webpage_status_context(),
+                "REMOTE LOAD ERROR\\n{}\\n{}".format(
+                    self._webpage_last_error, self._webpage_status_context()
                 )
             )
 
