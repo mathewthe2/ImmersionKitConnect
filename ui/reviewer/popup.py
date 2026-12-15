@@ -7,6 +7,7 @@ from aqt import mw
 from aqt.qt import (
     QDialog, QFrame, QHBoxLayout, QLabel, QPoint, QComboBox,
     QApplication, QEvent, QPushButton, QTimer, QVBoxLayout, QWidget, Qt,
+    QWebEngineSettings,
 )
 from aqt.webview import AnkiWebView
 
@@ -410,6 +411,7 @@ class ReviewerDictionaryPopup(QDialog):
         cached = self._content_cache.get(cache_key)
         if cached is not None:
             self._content_cache.move_to_end(cache_key)
+            self._configure_webpage_frame(engine_id)
             self.webview.setHtml(self._document(cached))
             if engine_id == "dictionary":
                 self._schedule_link_prefetch(cached, word)
@@ -424,10 +426,28 @@ class ReviewerDictionaryPopup(QDialog):
 
         self._update_navigation_buttons()
 
+    def _configure_webpage_frame(self, engine_id):
+        """Allow remote iframe navigation when rendering a webpage engine.
+
+        AnkiWebView loads the popup document from a local origin. Qt WebEngine
+        blocks local documents from requesting remote resources by default,
+        which leaves otherwise-valid webpage-search iframes blank.
+        """
+        engine = self._engine_registry.get(engine_id)
+        allow_remote = bool(
+            engine is not None and getattr(engine.module, "IS_WEBPAGE", False)
+        )
+        settings = self.webview.page().settings()
+        settings.setAttribute(
+            QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls,
+            allow_remote,
+        )
+
     def _perform_lookup(self, word, engine_id, cache_key):
         if word != self._current_word or engine_id != self._active_engine_id:
             return
         body = self._render_active_engine_body(word, engine_id)
+        self._configure_webpage_frame(engine_id)
         if word != self._current_word or engine_id != self._active_engine_id:
             return
         self._cache_content(cache_key, body)
