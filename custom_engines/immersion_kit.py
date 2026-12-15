@@ -129,4 +129,4 @@ def render(query, settings):
     if not cards:
         return header + "<p>No renderable results.</p>"
 
-    return header + "".join(cards) + script
+    return header + "".join(cards)
