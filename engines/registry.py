@@ -15,7 +15,7 @@ def _addon_root():
 def _profile_engine_dir():
     try:
         from aqt import mw
-        return Path(mw.pm.profileFolder()) / "immersionkitconnect" / "custom_engines"
+        return Path(mw.pm.profileFolder()) / "immersionkitconnect" / "search_engines"
     except (ImportError, AttributeError, RuntimeError):
         return None
 
@@ -27,8 +27,8 @@ class EngineRegistry:
 
     def discover(self):
         self._engines.clear()
-        bundled = _addon_root() / "custom_engines"
-        self._load_directory(bundled, "immersionkitconnect_custom_engine")
+        bundled = _addon_root() / "search_engines"
+        self._load_directory(bundled, "immersionkitconnect_search_engine")
         user_dir = _profile_engine_dir()
         if user_dir is not None:
             self._load_directory(user_dir, "immersionkitconnect_user_engine")
