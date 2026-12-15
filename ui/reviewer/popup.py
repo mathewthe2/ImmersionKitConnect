@@ -475,7 +475,7 @@ class ReviewerDictionaryPopup(QDialog):
                 status = status()
             self._webpage_last_error = str(error)
             self._set_webpage_status(
-                "LOAD ERROR\n{}\nError domain: {}\nHTTP status: {}\nURL: {}".format(
+                "LOAD ERROR\n{}\nError domain: {}\nLoad status: {}\nURL: {}".format(
                     error, domain or "unknown", status or "unknown",
                     self.webview.url().toString(),
                 )
