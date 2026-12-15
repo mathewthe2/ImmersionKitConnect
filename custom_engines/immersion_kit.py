@@ -86,6 +86,17 @@ def render(query, settings):
         if isinstance(counts, dict) else 0
     )
     header = "<p><strong>{:,} sentences found</strong></p>".format(total)
+
+    # Temporary hard-coded media smoke test, independent of API result fields.
+    header += """
+    <section style="padding:12px;margin:12px 0;border:2px solid #d99;border-radius:8px">
+      <strong>HARDCODED MEDIA TEST</strong>
+      <p>Known Immersion Kit image:</p>
+      <img src="https://immersionkit.s3.bhs.io.cloud.ovh.net/media/anime/Fruits%20Basket%20Season%201/media/A_FruitsBasket_S01E09_1_0.02.31.861.jpg" alt="Immersion Kit media test" style="display:block;max-width:100%;height:auto">
+      <p>Known Immersion Kit audio:</p>
+      <audio controls preload="none" src="https://immersionkit.s3.bhs.io.cloud.ovh.net/media/anime/Fruits%20Basket%20Season%201/media/A_FruitsBasket_S01E09_1_0.02.30.401-0.02.33.320.mp3" style="width:100%"></audio>
+    </section>
+    """
     if not examples:
         return header + "<p>No Immersion Kit examples found for <strong>{}</strong>.</p>".format(
             html.escape(query)
