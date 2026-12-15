@@ -481,6 +481,7 @@ class ReviewerDictionaryPopup(QDialog):
             )
 
     def _render_lookup_body(self, word):
+        db = None
         try:
             db, service = create_dictionary_runtime(mw.pm.profileFolder())
             results = service.lookup_all(word)
