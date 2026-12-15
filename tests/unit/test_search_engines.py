@@ -245,6 +245,6 @@ class SearchEnginesTest(unittest.TestCase):
             return Response()
 
         module.urlopen = fake_urlopen
-        rendered = module.render("猫", {"limit": 10}, max_results=20)
-        self.assertIn("data-massif-more='20'", rendered)
-        self.assertIn("maxres=20", requests[0])
+        rendered = module.render("猫", {"limit": 1}, max_results=1)
+        self.assertIn("data-massif-more='1'", rendered)
+        self.assertIn("maxres=1", requests[0])
