@@ -80,6 +80,38 @@ class CustomEnginesTest(unittest.TestCase):
         self.assertEqual(image, "")
         self.assertEqual(sound, "")
 
+    def test_immersion_kit_renders_api_image_and_audio_urls(self):
+        from unittest.mock import patch
+        import io
+        import json
+
+        module = self._load_module(
+            PROJECT_ROOT / "custom_engines" / "immersion_kit.py",
+            "immersion_kit_render_media_test",
+        )
+        image_url = "https://immersionkit.s3.bhs.io.cloud.ovh.net/media/anime/Kill%20la%20Kill/media/A_Kill_la_Kill_23_0.04.41.135.jpg"
+        sound_url = "https://immersionkit.s3.bhs.io.cloud.ovh.net/media/anime/Kill%20la%20Kill/media/A_Kill_la_Kill_23_0.04.38.778-0.04.43.491.mp3"
+        payload = {
+            "category_count": {"anime": 1},
+            "examples": [{
+                "id": "anime_kill_la_kill_000005984",
+                "image": image_url,
+                "sound": sound_url,
+                "sentence": "17歳の乙女の言葉遣いではないな",
+                "title": "kill_la_kill",
+                "translation": "That is not how a seventeen-year-old girl should be talking.",
+            }],
+        }
+        response = io.BytesIO(json.dumps(payload).encode("utf-8"))
+        with patch.object(module, "urlopen", return_value=response):
+            rendered = module.render("言葉", {"limit": 10})
+
+        self.assertIn(image_url, rendered)
+        self.assertIn('<img class="ik-media-image"', rendered)
+        self.assertIn(sound_url, rendered)
+        self.assertIn('<audio class="ik-media-audio" controls', rendered)
+        self.assertNotIn("HARDCODED MEDIA TEST", rendered)
+
     def test_immersion_kit_preserves_absolute_media_urls(self):
         module = self._load_module(
             PROJECT_ROOT / "custom_engines" / "immersion_kit.py",
