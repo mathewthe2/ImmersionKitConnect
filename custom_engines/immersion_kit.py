@@ -87,16 +87,6 @@ def render(query, settings):
     )
     header = "<p><strong>{:,} sentences found</strong></p>".format(total)
 
-    # Temporary hard-coded media smoke test, independent of API result fields.
-    header += """
-    <section style="padding:12px;margin:12px 0;border:2px solid #d99;border-radius:8px">
-      <strong>HARDCODED MEDIA TEST</strong>
-      <p>Known Immersion Kit image:</p>
-      <img src="https://immersionkit.s3.bhs.io.cloud.ovh.net/media/anime/Fruits%20Basket%20Season%201/media/A_FruitsBasket_S01E09_1_0.02.31.861.jpg" alt="Immersion Kit media test" style="display:block;max-width:100%;height:auto">
-      <p>Known Immersion Kit audio:</p>
-      <audio controls preload="none" src="https://immersionkit.s3.bhs.io.cloud.ovh.net/media/anime/Fruits%20Basket%20Season%201/media/A_FruitsBasket_S01E09_1_0.02.30.401-0.02.33.320.mp3" style="width:100%"></audio>
-    </section>
-    """
     if not examples:
         return header + "<p>No Immersion Kit examples found for <strong>{}</strong>.</p>".format(
             html.escape(query)
@@ -125,11 +115,9 @@ def render(query, settings):
             ).format(html.escape(image_url, quote=True))
         if sound_url:
             media_html += (
-                '<p><button type="button" class="ik-play-audio" '
-                'data-audio-url="{}">▶ Play audio</button>'
-                '<span class="ik-audio-status" aria-live="polite"></span></p>'
+                '<p><audio class="ik-media-audio" controls preload="none" '
+                'src="{}" style="width:100%"></audio></p>'
             ).format(html.escape(sound_url, quote=True))
-
         cards.append(
             "<article style='padding:10px 0;border-bottom:1px solid #888'>"
             "<div style='font-size:0.85em;opacity:.7'>{}</div>"
@@ -141,85 +129,4 @@ def render(query, settings):
     if not cards:
         return header + "<p>No renderable results.</p>"
 
-    script = """
-    <script>
-    (function () {
-      if (window.__ikMediaControlsInstalled) return;
-      window.__ikMediaControlsInstalled = true;
-      var activeAudio = null;
-      var activeButton = null;
-
-      document.addEventListener('click', function(event) {
-        var button = event.target.closest
-          ? event.target.closest('.ik-play-audio') : null;
-        if (!button) return;
-
-        event.preventDefault();
-        var url = button.getAttribute('data-audio-url') || '';
-        var status = button.parentElement.querySelector('.ik-audio-status');
-        if (!url) return;
-
-        if (activeAudio && activeButton === button) {
-          activeAudio.pause();
-          activeAudio.currentTime = 0;
-          activeAudio = null;
-          activeButton = null;
-          button.textContent = '▶ Play audio';
-          return;
-        }
-
-        if (activeAudio) {
-          activeAudio.pause();
-          activeAudio.currentTime = 0;
-          if (activeButton) activeButton.textContent = '▶ Play audio';
-        }
-
-        var audio = new Audio(url);
-        activeAudio = audio;
-        activeButton = button;
-        if (status) status.textContent = '';
-
-        audio.onended = function() {
-          if (activeAudio === audio) {
-            activeAudio = null;
-            activeButton = null;
-            button.textContent = '▶ Play audio';
-          }
-        };
-        audio.onerror = function() {
-          if (activeAudio === audio) {
-            activeAudio = null;
-            activeButton = null;
-            button.textContent = '▶ Play audio';
-            if (status) status.textContent = ' Audio could not be loaded';
-          }
-        };
-
-        var playback = audio.play();
-        if (playback && playback.then) {
-          playback.then(function() {
-            button.textContent = '❚❚ Pause audio';
-          }).catch(function() {
-            if (activeAudio === audio) {
-              activeAudio = null;
-              activeButton = null;
-            }
-            button.textContent = '▶ Play audio';
-            if (status) status.textContent = ' Playback failed';
-          });
-        } else {
-          button.textContent = '❚❚ Pause audio';
-        }
-      }, true);
-
-      document.addEventListener('error', function(event) {
-        var image = event.target;
-        if (image && image.classList && image.classList.contains('ik-media-image')) {
-          var wrap = image.closest('.ik-media-image-wrap');
-          if (wrap) wrap.remove();
-        }
-      }, true);
-    })();
-    </script>
-    """
     return header + "".join(cards) + script
