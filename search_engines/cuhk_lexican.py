@@ -1,5 +1,7 @@
 """CUHK Humanum Lexi-CAN fixed URL navigation test engine."""
 
+IS_WEBPAGE = True
+
 ENGINE = {
     "id": "cuhk_lexican",
     "name": "CUHK Lexi-CAN",
