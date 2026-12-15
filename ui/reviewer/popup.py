@@ -416,6 +416,7 @@ class ReviewerDictionaryPopup(QDialog):
         if cached is not None:
             self._content_cache.move_to_end(cache_key)
             if self._is_webpage_engine(engine_id):
+                self.webview.set_open_links_externally(False)
                 self.webview.load_url(QUrl(cached))
             else:
                 self.webview.setHtml(self._document(cached))
@@ -425,6 +426,7 @@ class ReviewerDictionaryPopup(QDialog):
             # No loading placeholder or worker thread: defer the lookup one
             # event-loop turn so Qt can paint the popup before the request.
             if self._is_webpage_engine(engine_id):
+                self.webview.set_open_links_externally(False)
                 self.webview.setHtml(self._document("<p>Loading webpage...</p>"))
             else:
                 self.webview.setHtml(self._document(""))
@@ -449,6 +451,7 @@ class ReviewerDictionaryPopup(QDialog):
             return
         self._cache_content(cache_key, body)
         if self._is_webpage_engine(engine_id):
+            self.webview.set_open_links_externally(False)
             self.webview.load_url(QUrl(body))
         else:
             self.webview.setHtml(self._document(body))
