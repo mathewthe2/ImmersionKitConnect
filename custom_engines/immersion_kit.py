@@ -59,7 +59,7 @@ def render(query, settings):
         "q": query,
         "limit": limit,
         "show_url_in_media": "true",
-        "is_get_count": "false",
+        "is_get_count": "true",
         "locale": str(values.get("locale") or "detect"),
     }
     if str(values.get("category") or "").strip():
@@ -76,8 +76,11 @@ def render(query, settings):
     except Exception as error:
         return "<p>Immersion Kit request failed: {}</p>".format(html.escape(str(error)))
     examples = payload.get("examples", []) if isinstance(payload, dict) else []
+    counts = payload.get("category_count", {}) if isinstance(payload, dict) else {}
+    total = sum(value for value in counts.values() if isinstance(value, (int, float))) if isinstance(counts, dict) else 0
+    header = "<p><strong>{:,} sentences found</strong></p>".format(total)
     if not examples:
-        return "<p>No Immersion Kit examples found for <strong>{}</strong>.</p>".format(html.escape(query))
+        return header + "<p>No Immersion Kit examples found for <strong>{}</strong>.</p>".format(html.escape(query))
     cards = []
     for item in examples[:limit]:
         if not isinstance(item, dict):
@@ -90,12 +93,39 @@ def render(query, settings):
         image = str(item.get("image") or media.get("image") or "")
         media_html = ""
         if image.startswith(("https://", "http://")):
-            media_html += '<img src="{}" style="max-width:100%;height:auto">'.format(html.escape(image, quote=True))
+            media_html += (
+                '<p><img src="{}" alt="" style="max-width:100%;height:auto;display:block"></p>'
+            ).format(html.escape(image, quote=True))
         if sound.startswith(("https://", "http://")):
-            media_html += '<audio controls preload="none" src="{}"></audio>'.format(html.escape(sound, quote=True))
+            media_html += (
+                '<audio preload="none" id="ik-audio-{}" src="{}"></audio>'
+                '<button type="button" class="ik-play-audio" data-audio-id="ik-audio-{}">'
+                '▶ Play audio</button>'
+            ).format(len(cards), html.escape(sound, quote=True), len(cards))
         cards.append(
             "<article style='padding:10px 0;border-bottom:1px solid #888'>"
             "<div style='font-size:0.85em;opacity:.7'>{}</div>"
             "<p>{}</p><p>{}</p>{}</article>".format(title, sentence, translation, media_html)
         )
-    return "".join(cards) or "<p>No renderable results.</p>"
+    script = """
+    <script>
+    document.addEventListener('click', function(event) {
+      const button = event.target.closest('.ik-play-audio');
+      if (!button) return;
+      const audio = document.getElementById(button.dataset.audioId);
+      if (!audio) return;
+      if (audio.paused) {
+        document.querySelectorAll('audio').forEach((item) => {
+          if (item !== audio) item.pause();
+        });
+        audio.play().then(() => { button.textContent = '❚❚ Pause audio'; })
+          .catch(() => { button.textContent = '▶ Play audio'; });
+      } else {
+        audio.pause();
+        button.textContent = '▶ Play audio';
+      }
+      audio.onended = () => { button.textContent = '▶ Play audio'; };
+    });
+    </script>
+    """
+    return header + "".join(cards) + script or header + "<p>No renderable results.</p>"
