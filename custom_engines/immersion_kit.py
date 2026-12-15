@@ -40,17 +40,6 @@ def _media_url(value):
     return ""
 
 
-def _media_fields(item):
-    """Read the API's documented image/sound fields, including URL wrappers."""
-    image = _media_url(item.get("image"))
-    sound = _media_url(item.get("sound"))
-    # Accept explicit aliases for compatible API responses, but never
-    # manufacture an object-storage URL from an index ID or guessed title.
-    image = image or _media_url(item.get("image_url")) or _media_url(item.get("thumbnail_url"))
-    sound = sound or _media_url(item.get("sound_url")) or _media_url(item.get("audio_url"))
-    return image, sound
-
-
 
 def _build_media_url(filename, category, deck_title, bucket=MEDIA_BASE):
     """Build the exact object key used by ik-turbo: media/category/title/media/file."""
