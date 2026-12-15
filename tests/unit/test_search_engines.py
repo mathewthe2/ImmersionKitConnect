@@ -137,16 +137,20 @@ class SearchEnginesTest(unittest.TestCase):
             def __exit__(self, *_args):
                 return False
             def read(self):
-                return (
-                    b'{"results":[{"text":"ç«ã¯å¯ã",'
-                    b'"highlighted_html":"<mark>ç«</mark>",'
-                    b'"tokens":[[{"t":"ç«","b":0,"e":1}]]}]}'
-                )
+                payload = {
+                    "results": [{
+                        "text": "猫は寝る",
+                        "highlighted_html": "<mark>猫</mark>は寝る",
+                        "tokens": [[{"t": "猫", "b": 0, "e": 1}]],
+                    }]
+                }
+                return json.dumps(payload, ensure_ascii=False).encode("utf-8")
 
         def fake_urlopen(request, timeout):
             requests.append((request, timeout))
             return Response()
 
+        import json
         module.urlopen = fake_urlopen
         rendered = module.render("猫", {"limit": 10})
         self.assertIn("猫は寝る", rendered)
