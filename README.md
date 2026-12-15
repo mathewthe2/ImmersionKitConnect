@@ -57,7 +57,7 @@ ImmersionKit Connect settings profile.
 
 Open **IK Connect Settings → Search Engines → Add Webpage Search Engine**.
 Enter a name and a URL template containing `{q}` where the search term belongs.
-The add-on URL-encodes the selected word or phrase before inserting it.
+The add-on URL-encodes the selected word or phrase before inserting it (UTF-8 for user-added templates). The bundled CUHK Lexi-CAN example uses Big5 encoding because that endpoint expects Big5 query bytes.
 
 For example, the bundled **CUHK Lexi-CAN** engine uses:
 
