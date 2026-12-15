@@ -112,7 +112,6 @@ def _fetch(query, max_results):
     params = urlencode({
         "q": query,
         "fmt": "json",
-        "toks": "1",
         "maxres": max(1, min(MAX_RESULTS, int(max_results))),
     })
     request = Request(
