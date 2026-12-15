@@ -422,7 +422,10 @@ class ReviewerDictionaryPopup(QDialog):
         self.show()
         self.raise_()
 
-        cached = self._content_cache.get(cache_key)
+        cached = (
+            None if engine_id == "massif"
+            else self._content_cache.get(cache_key)
+        )
         if cached is not None:
             self._content_cache.move_to_end(cache_key)
             self.webview.setHtml(self._document(cached))
@@ -445,7 +448,8 @@ class ReviewerDictionaryPopup(QDialog):
         body = self._render_active_engine_body(word, engine_id)
         if word != self._current_word or engine_id != self._active_engine_id:
             return
-        self._cache_content(cache_key, body)
+        if engine_id != "massif":
+            self._cache_content(cache_key, body)
         self.webview.setHtml(self._document(body))
         if engine_id == "dictionary":
             self._schedule_link_prefetch(body, word)
@@ -530,7 +534,6 @@ class ReviewerDictionaryPopup(QDialog):
         body = self._render_active_engine_body(word, engine_id)
         if word != self._current_word or engine_id != self._active_engine_id:
             return
-        self._cache_content(cache_key, body)
         self.webview.setHtml(self._document(body))
         QTimer.singleShot(100, self._reset_scroll_position)
 
