@@ -77,11 +77,14 @@ class SearchEnginesTest(unittest.TestCase):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
 
-        # The supplied %A5%BB value is the Big5 encoding of 本, not 七.
-        rendered = module.render("本", {})
-        self.assertIn("q=%A5%BB", rendered)
+        expected_url = (
+            "https://humanum.arts.cuhk.edu.hk/Lexis/lexi-can/search.php?q=%A5%BB"
+        )
+        rendered = module.render("ignored query", {})
+        self.assertIn('<iframe', rendered)
+        self.assertIn('src="{}"'.format(expected_url), rendered)
         self.assertIn(
-            "https://humanum.arts.cuhk.edu.hk/Lexis/lexi-can/search.php?q=",
+            '<a href="{}"'.format(expected_url),
             rendered,
         )
 
