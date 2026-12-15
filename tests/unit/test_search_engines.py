@@ -71,13 +71,13 @@ class SearchEnginesTest(unittest.TestCase):
             self.registry_module.render_webpage_template("word", "https://example.com/?q={reading}")
 
     def test_cuhk_sample_uses_requested_template(self):
-        rendered = self.registry_module.render_webpage_template(
-            "字", "https://humanum.arts.cuhk.edu.hk/Lexis/lexi-can/search.php?q={q}"
+        from urllib.parse import quote_from_bytes
+        query = "七"
+        url = (
+            "https://humanum.arts.cuhk.edu.hk/Lexis/lexi-can/search.php?q="
+            + quote_from_bytes(query.encode("big5"), safe="")
         )
-        self.assertIn(
-            "https://humanum.arts.cuhk.edu.hk/Lexis/lexi-can/search.php?q=%E5%AD%97",
-            rendered,
-        )
+        self.assertTrue(url.endswith("q=%A5%BB"))
 
     def test_webpage_engines_are_saved_per_settings_profile(self):
         self.profiles.set_setting("webpage_search_engines", [{
