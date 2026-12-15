@@ -5,7 +5,7 @@ from urllib.parse import parse_qs, urlparse
 
 from aqt import mw
 from aqt.qt import (
-    QDialog, QFrame, QHBoxLayout, QLabel, QPoint,
+    QDialog, QFrame, QHBoxLayout, QLabel, QPoint, QComboBox,
     QApplication, QEvent, QPushButton, QTimer, QVBoxLayout, QWidget, Qt,
 )
 from aqt.webview import AnkiWebView
@@ -13,6 +13,8 @@ from aqt.webview import AnkiWebView
 from ...dictionaries.rendering import render_lookup_results
 from ...dictionaries.rendering.theme import get_dictionary_theme_css
 from ...dictionaries.runtime import get_dictionary_service
+from ...engines.registry import get_engine_registry
+from ..settings.engines import get_engine_settings, is_engine_enabled
 from ..settings.preferences import get_show_dictionary_names
 
 
@@ -108,6 +110,9 @@ class ReviewerDictionaryPopup(QDialog):
         self.resize(500, 320)
 
         self._current_word = ""
+        self._active_engine_id = "dictionary"
+        self._engine_registry = get_engine_registry()
+        self._engine_by_index = []
         self._history = []
         self._history_index = -1
         self._last_position = None
@@ -151,6 +156,12 @@ class ReviewerDictionaryPopup(QDialog):
         self.title_label = QLabel("Dictionary", header)
         self.title_label.setObjectName("ik-popup-title")
         header_layout.addWidget(self.title_label, 1)
+
+        self.engine_select = QComboBox(header)
+        self.engine_select.setToolTip("Select a custom lookup engine.")
+        self.engine_select.currentIndexChanged.connect(self._on_engine_changed)
+        header_layout.addWidget(self.engine_select)
+        self._refresh_engine_selector()
 
         close_button = QPushButton("×", header)
         close_button.setToolTip("Close")
@@ -386,16 +397,17 @@ class ReviewerDictionaryPopup(QDialog):
         if global_position is not None:
             self._last_position = global_position
 
-        cache_key = word
+        cache_key = "{}:{}".format(self._active_engine_id, word)
         body = self._content_cache.get(cache_key)
         if body is not None:
             self._content_cache.move_to_end(cache_key)
         else:
-            body = self._render_lookup_body(word)
+            body = self._render_active_engine_body(word)
             self._cache_content(cache_key, body)
 
         self.webview.setHtml(self._document(body))
-        self._schedule_link_prefetch(body, word)
+        if self._active_engine_id == "dictionary":
+            self._schedule_link_prefetch(body, word)
 
         QTimer.singleShot(100, self._reset_scroll_position)
         QTimer.singleShot(250, self._reset_scroll_position)
@@ -406,6 +418,52 @@ class ReviewerDictionaryPopup(QDialog):
             self._move_into_screen(self._last_position)
         self.show()
         self.raise_()
+
+
+    def _refresh_engine_selector(self):
+        self._engine_registry = get_engine_registry(refresh=True)
+        self._engine_by_index = [("dictionary", "Dictionary")]
+        for engine in self._engine_registry.list():
+            if is_engine_enabled(engine):
+                self._engine_by_index.append((engine.id, engine.name))
+        self.engine_select.blockSignals(True)
+        self.engine_select.clear()
+        for _engine_id, name in self._engine_by_index:
+            self.engine_select.addItem(name)
+        selected = next(
+            (index for index, item in enumerate(self._engine_by_index)
+             if item[0] == self._active_engine_id),
+            0,
+        )
+        self.engine_select.setCurrentIndex(selected)
+        self.engine_select.blockSignals(False)
+        self._active_engine_id = self._engine_by_index[selected][0]
+
+    def _on_engine_changed(self, index):
+        if index < 0 or index >= len(self._engine_by_index):
+            return
+        engine_id = self._engine_by_index[index][0]
+        if engine_id == self._active_engine_id:
+            return
+        self._active_engine_id = engine_id
+        self._content_cache.clear()
+        if self._current_word:
+            self.lookup(self._current_word, add_history=False)
+
+    def _render_active_engine_body(self, word):
+        if self._active_engine_id == "dictionary":
+            return self._render_lookup_body(word)
+        engine = self._engine_registry.get(self._active_engine_id)
+        if engine is None or not is_engine_enabled(engine):
+            return "<p>The selected lookup engine is unavailable or disabled.</p>"
+        try:
+            body = engine.render(word, get_engine_settings(engine))
+            return str(body or "<p>No results.</p>")
+        except Exception as exc:
+            return (
+                "<p>Lookup engine failed:</p><pre>"
+                + html.escape(str(exc)) + "</pre>"
+            )
 
     def _render_lookup_body(self, word):
         try:
