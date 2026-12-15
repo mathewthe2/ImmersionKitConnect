@@ -210,7 +210,8 @@ class SearchEnginesTest(unittest.TestCase):
 
         module.urlopen = lambda *_args, **_kwargs: Response()
         rendered = module.render("猫", {"limit": 10})
-        self.assertIn("<em>猫</em>は寝る", rendered)
+        self.assertIn("<mark ", rendered)
+        self.assertIn(">猫</mark>は寝る", rendered)
         self.assertIn("Example Book", rendered)
         self.assertIn("https://example.com/book", rendered)
         self.assertIn("2024", rendered)
