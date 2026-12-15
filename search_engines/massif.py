@@ -34,12 +34,18 @@ class _HighlightParser(HTMLParser):
         self.parts = []
 
     def handle_starttag(self, tag, attrs):
-        if tag.lower() in ("em", "strong"):
-            self.parts.append("<{}>".format(tag.lower()))
+        if tag.lower() == "em":
+            self.parts.append(
+                "<mark style='background:#ffe58a;color:#222;border-radius:2px;padding:0 1px'>"
+            )
+        elif tag.lower() == "strong":
+            self.parts.append("<strong>")
 
     def handle_endtag(self, tag):
-        if tag.lower() in ("em", "strong"):
-            self.parts.append("</{}>".format(tag.lower()))
+        if tag.lower() == "em":
+            self.parts.append("</mark>")
+        elif tag.lower() == "strong":
+            self.parts.append("</strong>")
 
     def handle_data(self, data):
         self.parts.append(html.escape(data, quote=True))
