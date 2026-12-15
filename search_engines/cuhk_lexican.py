@@ -1,5 +1,6 @@
 """CUHK Humanum Lexi-CAN Cantonese dictionary webpage search."""
-from engines.registry import render_webpage_template
+import html
+from urllib.parse import quote
 
 ENGINE = {
     "id": "cuhk_lexican",
@@ -10,7 +11,16 @@ ENGINE = {
 
 
 def render(query, settings):
-    return render_webpage_template(
-        query,
-        "https://humanum.arts.cuhk.edu.hk/Lexis/lexi-can/search.php?q={q}",
+    url = (
+        "https://humanum.arts.cuhk.edu.hk/Lexis/lexi-can/search.php?q="
+        + quote(str(query or "").strip(), safe="")
     )
+    escaped_url = html.escape(url, quote=True)
+    return (
+        '<div style="height:100%;min-height:420px">'
+        '<iframe src="{}" title="CUHK Lexi-CAN results" '
+        'style="width:100%;height:70vh;min-height:420px;border:0" '
+        'referrerpolicy="no-referrer"></iframe>'
+        '<p><a href="{}" target="_blank" rel="noopener noreferrer">'
+        'Open CUHK Lexi-CAN in browser</a></p></div>'
+    ).format(escaped_url, escaped_url)
