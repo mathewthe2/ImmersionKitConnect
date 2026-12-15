@@ -52,8 +52,10 @@ from the popup header; the existing **Dictionary** engine remains the default.
 Massif searches Japanese example sentences using its JSON search endpoint
 (`/ja/search?q=...&fmt=json&toks=1`). Results are rendered directly in the
 popup, so the Massif website itself does not need to load in the embedded
-WebView. The result limit can be configured in **IK Connect Settings → Search
-Engines → Massif → Settings**.
+WebView. Matching keywords are highlighted, source titles link to the original
+source when available, and **Show more** fetches additional results. The
+number of results loaded per batch can be configured in
+**IK Connect Settings → Search Engines → Massif → Settings**.
 
 Open **IK Connect Settings → Search Engines** to enable or disable engines and
 configure their engine-specific settings. Engine settings are stored inside
