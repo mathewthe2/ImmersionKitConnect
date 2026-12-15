@@ -95,7 +95,11 @@ class ReviewerPopupNavigationTest(unittest.TestCase):
         self.assertIn("data-massif-more", self.popup_source)
         self.assertIn("immersionkitconnect:massif-more", self.popup_source)
         self.assertIn("def load_more_massif(self):", self.popup_source)
-        self.assertIn("max_results=self._massif_max_results or None", self.popup_source)
+        self.assertIn("max_results=next_limit", self.popup_source)
+        self.assertIn("offset=current_limit", self.popup_source)
+        self.assertIn("IntersectionObserver", self.popup_source)
+        self.assertIn("__ikAppendMassifResults", self.popup_source)
+        self.assertIn("self.webview.page().runJavaScript(", self.popup_source)
         self.assertIn("immersionkitconnect:massif-more", self.controller_source)
         self.assertIn("popup.load_more_massif()", self.controller_source)
 
