@@ -7,7 +7,7 @@ from aqt import mw
 from aqt.qt import (
     QDialog, QFrame, QHBoxLayout, QLabel, QPoint, QComboBox,
     QApplication, QEvent, QPushButton, QTimer, QVBoxLayout, QWidget, Qt,
-    QUrl,
+    QUrl, QWebEngineScript,
 )
 from aqt.webview import AnkiWebView, AnkiWebViewKind
 
@@ -193,6 +193,7 @@ class ReviewerDictionaryPopup(QDialog):
         self.webview.loadFinished.connect(self._on_webpage_load_finished)
         self.webview.urlChanged.connect(self._on_webpage_url_changed)
         page = self.webview.page()
+        self._install_webpage_diagnostics(page)
         loading_changed = getattr(page, "loadingChanged", None)
         if loading_changed is not None:
             loading_changed.connect(self._on_webpage_loading_changed)
@@ -201,6 +202,7 @@ class ReviewerDictionaryPopup(QDialog):
         self._webpage_debug_active = False
         self._webpage_target_url = ""
         self._webpage_last_error = ""
+        self._webpage_inspection_generation = 0
 
         self.webview.setHtml(self._document(
             "<p>Select a word in a review card to look it up.</p>"
@@ -494,6 +496,100 @@ class ReviewerDictionaryPopup(QDialog):
             )
         )
 
+    def _install_webpage_diagnostics(self, page):
+        """Capture page errors from document creation, before site scripts run."""
+        script = QWebEngineScript()
+        script.setName("immersionkitconnect-webpage-diagnostics")
+        script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
+        script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
+        script.setRunsOnSubFrames(True)
+        script.setSourceCode("""
+            (() => {
+                if (window.__ikWebpageDiagnostics) return;
+                const diagnostics = { errors: [] };
+                const record = (kind, message) => {
+                    diagnostics.errors.push({
+                        kind: kind,
+                        message: String(message || "").slice(0, 1000)
+                    });
+                    if (diagnostics.errors.length > 20) diagnostics.errors.shift();
+                };
+                window.addEventListener("error", event => {
+                    record("error", event.message || event.error || event.filename);
+                });
+                window.addEventListener("unhandledrejection", event => {
+                    record("unhandledrejection", event.reason);
+                });
+                const originalError = console.error.bind(console);
+                console.error = (...args) => {
+                    record("console.error", args.map(String).join(" "));
+                    originalError(...args);
+                };
+                window.__ikWebpageDiagnostics = diagnostics;
+            })();
+        """)
+        page.scripts().insert(script)
+
+    def _inspect_webpage(self, generation, delay_label):
+        """Report DOM state and captured JavaScript errors after navigation."""
+        if (
+            not self._webpage_debug_active
+            or generation != self._webpage_inspection_generation
+            or not self._is_remote_webpage_url()
+        ):
+            return
+
+        javascript = """
+            (() => {
+                const body = document.body;
+                const text = body ? (body.innerText || "").trim() : "";
+                const diagnostics = window.__ikWebpageDiagnostics || { errors: [] };
+                return {
+                    title: document.title || "",
+                    ready_state: document.readyState,
+                    body_text_length: text.length,
+                    body_text_excerpt: text.slice(0, 500),
+                    body_html_length: body ? body.innerHTML.length : 0,
+                    document_html_length: document.documentElement
+                        ? document.documentElement.outerHTML.length : 0,
+                    errors: diagnostics.errors || []
+                };
+            })();
+        """
+
+        def on_result(result):
+            if (
+                not self._webpage_debug_active
+                or generation != self._webpage_inspection_generation
+            ):
+                return
+            result = result or {}
+            errors = result.get("errors") or []
+            lines = [
+                "PAGE DIAGNOSTICS ({})".format(delay_label),
+                "Title: {}".format(result.get("title") or "(empty)"),
+                "Ready state: {}".format(result.get("ready_state") or "(unknown)"),
+                "Body text length: {}".format(result.get("body_text_length", 0)),
+                "Body HTML length: {}".format(result.get("body_html_length", 0)),
+                "Document HTML length: {}".format(
+                    result.get("document_html_length", 0)
+                ),
+                "Body text: {}".format(
+                    (result.get("body_text_excerpt") or "(empty)")
+                    .replace("\\n", " ")[:500]
+                ),
+                "JavaScript errors: {}".format(len(errors)),
+            ]
+            for error in errors[-10:]:
+                lines.append("{}: {}".format(
+                    error.get("kind", "error"), error.get("message", "")
+                ))
+            self._set_webpage_status(
+                "\\n".join(lines) + "\\n" + self._webpage_status_context()
+            )
+
+        self.webview.eval(javascript, on_result)
+
     def _on_webpage_load_finished(self, ok):
         if not self._webpage_debug_active:
             return
@@ -504,9 +600,19 @@ class ReviewerDictionaryPopup(QDialog):
             )
             return
         if ok:
+            generation = self._webpage_inspection_generation
             self._set_webpage_status(
-                "Remote page load finished successfully.\n"
+                "Remote page load finished; inspecting rendered content...\n"
                 + self._webpage_status_context()
+            )
+            self._inspect_webpage(generation, "immediately")
+            QTimer.singleShot(
+                2000, lambda g=generation:
+                    self._inspect_webpage(g, "after 2 seconds")
+            )
+            QTimer.singleShot(
+                5000, lambda g=generation:
+                    self._inspect_webpage(g, "after 5 seconds")
             )
         else:
             if not self._webpage_last_error:
@@ -572,6 +678,7 @@ class ReviewerDictionaryPopup(QDialog):
             )
 
     def _start_webpage_debug(self, url):
+        self._webpage_inspection_generation += 1
         self._webpage_debug_active = True
         self._webpage_target_url = str(url)
         self._webpage_last_error = ""
