@@ -7,6 +7,7 @@ from aqt import mw
 from aqt.qt import (
     QDialog, QFrame, QHBoxLayout, QLabel, QPoint, QComboBox,
     QApplication, QEvent, QPushButton, QTimer, QVBoxLayout, QWidget, Qt,
+    QThread, pyqtSignal,
 )
 from aqt.webview import AnkiWebView
 
@@ -16,6 +17,26 @@ from ...dictionaries.runtime import get_dictionary_service
 from ...engines.registry import get_engine_registry
 from ..settings.engines import get_engine_settings, is_engine_enabled
 from ..settings.preferences import get_show_dictionary_names
+
+
+class _EngineLookupWorker(QThread):
+    """Run potentially slow lookup/render work without blocking Anki's UI thread."""
+
+    completed = pyqtSignal(int, str, str, str)
+
+    def __init__(self, generation, word, engine_id, render_callback, parent=None):
+        super().__init__(parent)
+        self.generation = generation
+        self.word = word
+        self.engine_id = engine_id
+        self.render_callback = render_callback
+
+    def run(self):
+        try:
+            body = self.render_callback(self.word, self.engine_id)
+        except Exception as error:
+            body = "<p>Lookup failed: {}</p>".format(html.escape(str(error)))
+        self.completed.emit(self.generation, self.word, self.engine_id, str(body or ""))
 
 
 class _DictionaryLinkParser(HTMLParser):
@@ -120,6 +141,8 @@ class ReviewerDictionaryPopup(QDialog):
         self._content_cache_limit = 64
         self._prefetch_generation = 0
         self._prefetch_queue = []
+        self._lookup_generation = 0
+        self._engine_worker = None
 
         root = QVBoxLayout(self)
         # Keep a small, empty border around the content so mouse events reach
@@ -397,28 +420,82 @@ class ReviewerDictionaryPopup(QDialog):
         if global_position is not None:
             self._last_position = global_position
 
-        cache_key = "{}:{}".format(self._active_engine_id, word)
-        body = self._content_cache.get(cache_key)
-        if body is not None:
+        engine_id = self._active_engine_id
+        cache_key = "{}:{}".format(engine_id, word)
+        cached = self._content_cache.get(cache_key)
+        if cached is not None:
             self._content_cache.move_to_end(cache_key)
+            self.webview.setHtml(self._document(cached))
+            if engine_id == "dictionary":
+                self._schedule_link_prefetch(cached, word)
         else:
-            body = self._render_active_engine_body(word)
-            self._cache_content(cache_key, body)
-
-        self.webview.setHtml(self._document(body))
-        if self._active_engine_id == "dictionary":
-            self._schedule_link_prefetch(body, word)
+            self._lookup_generation += 1
+            generation = self._lookup_generation
+            # Show the popup immediately. The skeleton is added only if the
+            # lookup has not completed within the short grace period.
+            self.webview.setHtml(self._document(""))
+            QTimer.singleShot(
+                220, lambda g=generation, w=word, e=engine_id:
+                    self._show_lookup_skeleton(g, w, e)
+            )
+            worker = _EngineLookupWorker(
+                generation, word, engine_id, self._render_active_engine_body, self
+            )
+            self._engine_worker = worker
+            worker.completed.connect(self._on_lookup_completed)
+            worker.start()
 
         QTimer.singleShot(100, self._reset_scroll_position)
         QTimer.singleShot(250, self._reset_scroll_position)
-
         self._update_navigation_buttons()
-        # Keep the user's chosen popup dimensions between dictionary lookups.
         if self._last_position is not None:
             self._move_into_screen(self._last_position)
         self.show()
         self.raise_()
 
+    def _show_lookup_skeleton(self, generation, word, engine_id):
+        if (
+            generation != self._lookup_generation
+            or word != self._current_word
+            or engine_id != self._active_engine_id
+        ):
+            return
+        skeleton = """
+        <style>
+        .ik-skeleton {height:12px;border-radius:6px;margin:12px 0;
+          background:linear-gradient(90deg,rgba(127,127,127,.12),
+          rgba(127,127,127,.28),rgba(127,127,127,.12));
+          background-size:200% 100%;animation:ik-shimmer 1.2s infinite;}
+        .ik-skeleton.wide{width:92%;height:18px}
+        .ik-skeleton.medium{width:68%}
+        .ik-skeleton.short{width:38%}
+        @keyframes ik-shimmer{to{background-position:-200% 0}}
+        </style>
+        <p>Searching…</p>
+        <div class="ik-skeleton wide"></div><div class="ik-skeleton medium"></div>
+        <div class="ik-skeleton short"></div><hr>
+        <div class="ik-skeleton wide"></div><div class="ik-skeleton medium"></div>
+        <div class="ik-skeleton short"></div>
+        """
+        self.webview.setHtml(self._document(skeleton))
+
+    def _on_lookup_completed(self, generation, word, engine_id, body):
+        if (
+            generation != self._lookup_generation
+            or word != self._current_word
+            or engine_id != self._active_engine_id
+        ):
+            return
+        cache_key = "{}:{}".format(engine_id, word)
+        self._cache_content(cache_key, body)
+        self.webview.setHtml(self._document(body))
+        if engine_id == "dictionary":
+            self._schedule_link_prefetch(body, word)
+        worker = self._engine_worker
+        self._engine_worker = None
+        if worker is not None:
+            worker.deleteLater()
+        QTimer.singleShot(100, self._reset_scroll_position)
 
     def _refresh_engine_selector(self):
         self._engine_registry = get_engine_registry(refresh=True)
@@ -452,10 +529,11 @@ class ReviewerDictionaryPopup(QDialog):
         if self._current_word:
             self.lookup(self._current_word, add_history=False)
 
-    def _render_active_engine_body(self, word):
-        if self._active_engine_id == "dictionary":
+    def _render_active_engine_body(self, word, engine_id=None):
+        engine_id = engine_id or self._active_engine_id
+        if engine_id == "dictionary":
             return self._render_lookup_body(word)
-        engine = self._engine_registry.get(self._active_engine_id)
+        engine = self._engine_registry.get(engine_id)
         if engine is None or not is_engine_enabled(engine):
             return "<p>The selected lookup engine is unavailable or disabled.</p>"
         try:
