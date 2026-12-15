@@ -170,13 +170,37 @@ class ReviewerDictionaryPopup(QDialog):
         self._refresh_engine_selector()
         root.addWidget(header)
 
+        self.webpage_status = QLabel(self)
+        self.webpage_status.setWordWrap(True)
+        self.webpage_status.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        self.webpage_status.setStyleSheet(
+            "QLabel { padding: 4px 7px; color: palette(text); "
+            "background: palette(alternate-base); font-size: 11px; }"
+        )
+        self.webpage_status.hide()
+        root.addWidget(self.webpage_status)
+
         self.webview = AnkiWebView(
             self,
             title="ImmersionKit Reviewer Popup",
             kind=AnkiWebViewKind.EDITOR,
         )
         self.webview.requiresCol = False
+        self.webview.loadStarted.connect(self._on_webpage_load_started)
+        self.webview.loadProgress.connect(self._on_webpage_load_progress)
+        self.webview.loadFinished.connect(self._on_webpage_load_finished)
+        self.webview.urlChanged.connect(self._on_webpage_url_changed)
+        page = self.webview.page()
+        loading_changed = getattr(page, "loadingChanged", None)
+        if loading_changed is not None:
+            loading_changed.connect(self._on_webpage_loading_changed)
         root.addWidget(self.webview, 1)
+
+        self._webpage_debug_active = False
+        self._webpage_target_url = ""
+        self._webpage_last_error = ""
 
         self.webview.setHtml(self._document(
             "<p>Select a word in a review card to look it up.</p>"
@@ -386,6 +410,88 @@ class ReviewerDictionaryPopup(QDialog):
             + "</head><body>" + body + "</body></html>"
         )
 
+    def _set_webpage_status(self, message):
+        if not self._webpage_debug_active:
+            return
+        self.webpage_status.setText(message)
+        self.webpage_status.show()
+
+    def _on_webpage_load_started(self):
+        if self._webpage_debug_active:
+            self._webpage_last_error = ""
+            self._set_webpage_status(
+                "Loading: {}\\nURL: {}".format(
+                    self._webpage_target_url or "(unknown)",
+                    self.webview.url().toString(),
+                )
+            )
+
+    def _on_webpage_load_progress(self, progress):
+        if self._webpage_debug_active:
+            self._set_webpage_status(
+                "Loading {}%\\nURL: {}".format(
+                    progress, self.webview.url().toString()
+                )
+            )
+
+    def _on_webpage_load_finished(self, ok):
+        if not self._webpage_debug_active:
+            return
+        current_url = self.webview.url().toString()
+        if ok:
+            self._set_webpage_status(
+                "Load finished successfully.\\nURL: {}".format(current_url)
+            )
+        else:
+            self._webpage_last_error = (
+                "Qt WebEngine reported that the page failed to load. "
+                "Check the URL, redirects, TLS/certificate errors, and "
+                "the website's network response."
+            )
+            self._set_webpage_status(
+                "LOAD FAILED\\n{}\\nURL: {}".format(
+                    self._webpage_last_error, current_url
+                )
+            )
+
+    def _on_webpage_url_changed(self, url):
+        if self._webpage_debug_active:
+            self._set_webpage_status(
+                "Navigated to: {}".format(url.toString())
+            )
+
+    def _on_webpage_loading_changed(self, info):
+        if not self._webpage_debug_active:
+            return
+        error = getattr(info, "errorString", None)
+        if callable(error):
+            error = error()
+        if error:
+            domain = getattr(info, "errorDomain", None)
+            if callable(domain):
+                domain = domain()
+            status = getattr(info, "status", None)
+            if callable(status):
+                status = status()
+            self._webpage_last_error = str(error)
+            self._set_webpage_status(
+                "LOAD ERROR\\n{}\\nError domain: {}\\nHTTP status: {}\\nURL: {}".format(
+                    error, domain or "unknown", status or "unknown",
+                    self.webview.url().toString(),
+                )
+            )
+
+    def _start_webpage_debug(self, url):
+        self._webpage_debug_active = True
+        self._webpage_target_url = str(url)
+        self._webpage_last_error = ""
+        self.webpage_status.show()
+        self._set_webpage_status("Starting navigation...\\nURL: {}".format(url))
+
+    def _stop_webpage_debug(self):
+        self._webpage_debug_active = False
+        self.webpage_status.hide()
+
     def lookup(self, word, global_position=None, add_history=True):
         word = str(word or "").strip()
         if not word:
@@ -416,9 +522,11 @@ class ReviewerDictionaryPopup(QDialog):
         if cached is not None:
             self._content_cache.move_to_end(cache_key)
             if self._is_webpage_engine(engine_id):
+                self._start_webpage_debug(cached)
                 self.webview.set_open_links_externally(False)
                 self.webview.load_url(QUrl(cached))
             else:
+                self._stop_webpage_debug()
                 self.webview.setHtml(self._document(cached))
             if engine_id == "dictionary":
                 self._schedule_link_prefetch(cached, word)
@@ -426,9 +534,11 @@ class ReviewerDictionaryPopup(QDialog):
             # No loading placeholder or worker thread: defer the lookup one
             # event-loop turn so Qt can paint the popup before the request.
             if self._is_webpage_engine(engine_id):
+                self._start_webpage_debug("Preparing webpage lookup...")
                 self.webview.set_open_links_externally(False)
                 self.webview.setHtml(self._document("<p>Loading webpage...</p>"))
             else:
+                self._stop_webpage_debug()
                 self.webview.setHtml(self._document(""))
             QTimer.singleShot(
                 50, lambda w=word, e=engine_id, k=cache_key:
@@ -451,9 +561,11 @@ class ReviewerDictionaryPopup(QDialog):
             return
         self._cache_content(cache_key, body)
         if self._is_webpage_engine(engine_id):
+            self._start_webpage_debug(body)
             self.webview.set_open_links_externally(False)
             self.webview.load_url(QUrl(body))
         else:
+            self._stop_webpage_debug()
             self.webview.setHtml(self._document(body))
         if engine_id == "dictionary":
             self._schedule_link_prefetch(body, word)
