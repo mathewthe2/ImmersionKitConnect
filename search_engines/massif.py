@@ -97,22 +97,14 @@ def _render_result(item, index):
 
     source = _source_html(item.get("sample_source"))
     source_count = item.get("source_count")
-    token_groups = item.get("tokens") or []
-    token_count = sum(
-        len(group) for group in token_groups if isinstance(group, list)
-    )
     metadata = ""
-    if token_count:
-        metadata += "<div style='font-size:0.8em;opacity:.65'>{} tokens</div>".format(
-            token_count
-        )
     if isinstance(source_count, int) and source_count > 1:
-        metadata += "<div style='font-size:0.8em;opacity:.65'>{:,} occurrences</div>".format(
+        metadata = "<div style='font-size:0.8em;opacity:.65'>{:,} occurrences</div>".format(
             source_count
         )
     return (
         "<article style='padding:10px 0;border-bottom:1px solid palette(mid)'>"
-        "<p style='line-height:1.7'>{}</p>{}{}</article>"
+        "<p style='font-size:1.08em;line-height:1.8'>{}</p>{}{}</article>"
     ).format(sentence, source, metadata)
 
 
@@ -140,7 +132,7 @@ def _fetch(query, max_results):
     return payload
 
 
-def render(query, settings, max_results=None):
+def render(query, settings, max_results=None, offset=0):
     """Fetch Massif JSON results and render the requested cumulative result count."""
     query = str(query or "").strip()
     if not query:
@@ -172,10 +164,14 @@ def render(query, settings, max_results=None):
     except (TypeError, ValueError):
         total_hits = len(results)
     hits_limited = bool(payload.get("hits_limited"))
+    try:
+        offset = max(0, min(len(results), int(offset)))
+    except (TypeError, ValueError):
+        offset = 0
     cards = [
         card for card in (
             _render_result(item, index)
-            for index, item in enumerate(results)
+            for index, item in enumerate(results[offset:], start=offset)
         ) if card
     ]
     header = (
@@ -193,8 +189,7 @@ def render(query, settings, max_results=None):
     ) and result_limit < MAX_RESULTS
     if has_more:
         body += (
-            "<div style='text-align:center;padding:12px'>"
-            "<button type='button' data-massif-more='{}'>Show more</button>"
-            "</div>"
+            "<div data-massif-more='{}' "
+            "style='height:1px;width:100%;'></div>"
         ).format(result_limit)
     return body
