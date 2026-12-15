@@ -1,6 +1,6 @@
 """CUHK Humanum Lexi-CAN Cantonese dictionary webpage search."""
 import html
-from urllib.parse import quote
+from urllib.parse import quote_from_bytes
 
 ENGINE = {
     "id": "cuhk_lexican",
@@ -13,7 +13,7 @@ ENGINE = {
 def render(query, settings):
     url = (
         "https://humanum.arts.cuhk.edu.hk/Lexis/lexi-can/search.php?q="
-        + quote(str(query or "").strip(), safe="")
+        + quote_from_bytes(str(query or "").strip().encode("big5"), safe="")
     )
     escaped_url = html.escape(url, quote=True)
     return (
