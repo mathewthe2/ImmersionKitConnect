@@ -64,6 +64,45 @@ class CustomEnginesTest(unittest.TestCase):
         self.assertEqual(engine.defaults()["api_key"], "")
         self.assertEqual(engine.defaults()["limit"], 10)
 
+    def test_immersion_kit_resolves_legacy_media_filenames(self):
+        module = self._load_module(
+            PROJECT_ROOT / "custom_engines" / "immersion_kit.py",
+            "immersion_kit_media_test",
+        )
+        item = {
+            "title": "howl_s_moving_castle",
+            "image": "frame 01.jpg",
+            "sound": "sentence.mp3",
+        }
+        metadata = {
+            "howl_s_moving_castle": {
+                "category": "anime",
+                "title": "Howl's Moving Castle",
+            }
+        }
+        image, sound = module._media_fields(item, metadata)
+        self.assertEqual(
+            image,
+            "https://immersionkit.s3.bhs.io.cloud.ovh.net/media/anime/Howl%27s%20Moving%20Castle/media/frame%2001.jpg",
+        )
+        self.assertEqual(
+            sound,
+            "https://immersionkit.s3.bhs.io.cloud.ovh.net/media/anime/Howl%27s%20Moving%20Castle/media/sentence.mp3",
+        )
+
+    def test_immersion_kit_preserves_absolute_media_urls(self):
+        module = self._load_module(
+            PROJECT_ROOT / "custom_engines" / "immersion_kit.py",
+            "immersion_kit_absolute_media_test",
+        )
+        image, sound = module._media_fields({
+            "title": "howl_s_moving_castle",
+            "image": "https://cdn.example/image.jpg",
+            "sound": "https://cdn.example/audio.mp3",
+        })
+        self.assertEqual(image, "https://cdn.example/image.jpg")
+        self.assertEqual(sound, "https://cdn.example/audio.mp3")
+
     def test_engine_contract_rejects_duplicate_setting_keys(self):
         module = types.SimpleNamespace(
             ENGINE={
