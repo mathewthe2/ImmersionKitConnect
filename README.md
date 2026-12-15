@@ -15,7 +15,7 @@ Then press Cmd+Return to refresh.
 
 ## Dictionary lookup
 
-Use **Immersion Kit → Look up word** to search dictionaries installed through
+Use **ImmersionKit → Look up word** to search dictionaries installed through
 **IK Connect Settings → Dictionaries**.
 
 During review, select text in the card and release the mouse button to open
@@ -42,32 +42,41 @@ Re-importing the same archive path reuses the existing installed source instead
 of inserting a second copy. If the archive contents change, remove the existing
 source before importing it again.
 
+## Search engines
 
-## Custom lookup engines
-
-ImmersionKit Connect supports custom lookup engines in the reviewer popup. The
-built-in **Immersion Kit** engine searches example sentences from the Immersion
-Kit API. Select an engine from the popup header; the existing **Dictionary**
-engine remains the default.
+ImmersionKit Connect supports search engines in the reviewer popup. The built-in
+**Immersion Kit** engine searches example sentences from the Immersion Kit API,
+and **YouGlish** searches pronunciation examples. Select an engine from the
+popup header; the **Dictionary** engine remains the default.
 
 Open **IK Connect Settings → Search Engines** to enable or disable engines and
-configure their engine-specific settings. Engine settings are stored inside
-the active ImmersionKit Connect settings profile. The Immersion Kit API key is
-optional; leave it blank to make requests without the `X-API-Key` header.
-Configure the result limit, category, and locale in the same tab.
+configure engine-specific settings. These settings are stored in the active
+ImmersionKit Connect settings profile.
 
-### Adding another engine
+### Add a webpage search engine
 
-A search engine is a trusted Python module. Place a `.py` file in either:
+Open **IK Connect Settings → Search Engines → Add Webpage Search Engine**.
+Enter a name and a URL template containing `{q}` where the search term belongs.
+The add-on URL-encodes the selected word or phrase before inserting it.
 
-- The add-on's `search_engines/` directory (bundled engines).
-- `<Anki profile>/immersionkitconnect/search_engines/` (user-installed engines).
+For example, the bundled **CUHK Lexi-CAN** engine uses:
 
-Each module exports an `ENGINE` dictionary and a `render(query, settings)`
-function. The metadata defines a unique engine ID, display name, description,
-and optional list of settings. Supported setting types are `text`, `password`,
-`number`, and `checkbox`. The renderer receives the search text and the
-settings dictionary and returns an HTML fragment for the popup WebView.
+```text
+https://humanum.arts.cuhk.edu.hk/Lexis/lexi-can/search.php?q={q}
+```
 
-Only install engine modules from sources you trust: Python engines run with
-the same permissions as the add-on.
+Only `{q}` is supported currently. Webpage engines you add, their enabled
+state, and their configuration are saved per settings profile. Their results
+are displayed in an embedded frame when the target website permits framing;
+the generated search URL also has an **Open search results in browser** link.
+
+### Adding a Python engine
+
+A search engine can also be supplied as a trusted Python module. Place a `.py`
+file in either the add-on's `search_engines/` directory or
+`<Anki profile>/immersionkitconnect/search_engines/`. Each module exports an
+`ENGINE` dictionary and a `render(query, settings)` function. Supported setting
+types are `text`, `password`, `number`, `checkbox`, and `select`.
+
+Only install Python engine modules from sources you trust: they run with the
+same permissions as the add-on.
