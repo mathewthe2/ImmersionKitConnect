@@ -50,7 +50,7 @@ built-in **Immersion Kit** engine searches example sentences from the Immersion
 Kit API. Select an engine from the popup header; the existing **Dictionary**
 engine remains the default.
 
-Open **IK Connect Settings → Custom Engines** to enable or disable engines and
+Open **IK Connect Settings → Search Engines** to enable or disable engines and
 configure their engine-specific settings. Engine settings are stored inside
 the active ImmersionKit Connect settings profile. The Immersion Kit API key is
 optional; leave it blank to make requests without the `X-API-Key` header.
@@ -58,10 +58,10 @@ Configure the result limit, category, and locale in the same tab.
 
 ### Adding another engine
 
-A custom engine is a trusted Python module. Place a `.py` file in either:
+A search engine is a trusted Python module. Place a `.py` file in either:
 
-- The add-on's `custom_engines/` directory (bundled engines).
-- `<Anki profile>/immersionkitconnect/custom_engines/` (user-installed engines).
+- The add-on's `search_engines/` directory (bundled engines).
+- `<Anki profile>/immersionkitconnect/search_engines/` (user-installed engines).
 
 Each module exports an `ENGINE` dictionary and a `render(query, settings)`
 function. The metadata defines a unique engine ID, display name, description,
