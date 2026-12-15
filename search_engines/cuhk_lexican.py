@@ -1,5 +1,5 @@
 """CUHK Humanum Lexi-CAN Cantonese dictionary webpage search."""
-from ..engines.registry import render_webpage_template
+from engines.registry import render_webpage_template
 
 ENGINE = {
     "id": "cuhk_lexican",
