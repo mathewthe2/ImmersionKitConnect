@@ -54,7 +54,7 @@ def render(query, settings):
         'var createWidget = function () {'
         '  if (!window.YG || !window.YG.Widget) return;'
         '  var widget = new YG.Widget("youglish-widget", {'
-        '    width: 460, components: 9'
+        '    width: 460, height: 420, components: 9'
         '  });'
         '  widget.fetch(query, language);'
         '};'
