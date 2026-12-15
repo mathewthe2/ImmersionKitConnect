@@ -118,3 +118,58 @@ class SearchEnginesTest(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             self.base.validate_engine_module(invalid)
+
+
+    def test_massif_engine_uses_documented_json_endpoint(self):
+        module = self._load_module(
+            PROJECT_ROOT / "search_engines" / "massif.py",
+            "massif_engine_test",
+        )
+        engine = self.base.validate_engine_module(module)
+        self.assertEqual(engine.id, "massif")
+        self.assertEqual(engine.defaults()["limit"], 10)
+
+        requests = []
+
+        class Response:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+            def read(self):
+                return (
+                    b'{"results":[{"text":"ç«ã¯å¯ã",'
+                    b'"highlighted_html":"<mark>ç«</mark>",'
+                    b'"tokens":[[{"t":"ç«","b":0,"e":1}]]}]}'
+                )
+
+        def fake_urlopen(request, timeout):
+            requests.append((request, timeout))
+            return Response()
+
+        module.urlopen = fake_urlopen
+        rendered = module.render("猫", {"limit": 10})
+        self.assertIn("猫は寝る", rendered)
+        self.assertIn("1 tokens", rendered)
+        self.assertIn("fmt=json", requests[0][0].full_url)
+        self.assertIn("toks=1", requests[0][0].full_url)
+        self.assertEqual(requests[0][1], 15)
+
+    def test_massif_engine_escapes_untrusted_response_text(self):
+        module = self._load_module(
+            PROJECT_ROOT / "search_engines" / "massif.py",
+            "massif_escape_test",
+        )
+
+        class Response:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+            def read(self):
+                return b'{"results":[{"text":"<script>alert(1)</script>"}]}'
+
+        module.urlopen = lambda *_args, **_kwargs: Response()
+        rendered = module.render("test", {})
+        self.assertNotIn("<script>", rendered)
+        self.assertIn("&lt;script&gt;", rendered)
