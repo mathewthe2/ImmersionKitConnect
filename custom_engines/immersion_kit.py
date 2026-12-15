@@ -1,7 +1,9 @@
 """Immersion Kit search engine for the reviewer popup."""
 import html
 import json
-from urllib.parse import urlencode
+import base64
+import mimetypes
+from urllib.parse import urlencode, quote
 from urllib.request import Request, urlopen
 
 
@@ -26,7 +28,7 @@ API_BASE = "https://apiv2.immersionkit.com"
 
 
 def _media_url(value):
-    """Accept both URL strings and the object-shaped media values returned by API variants."""
+    """Return an absolute media URL, accepting URL strings or URL objects."""
     if isinstance(value, str):
         candidate = value.strip()
         return candidate if candidate.startswith(("https://", "http://")) else ""
@@ -39,15 +41,56 @@ def _media_url(value):
     return ""
 
 
-def _first_media_url(item, media, keys):
+def _legacy_media_url(item, field):
+    """Build the actual object-storage URL used by Immersion Kit media records.
+
+    The v2 search response commonly returns image/sound as filenames plus
+    media and title path components, rather than absolute URLs.
+    """
+    filename = item.get(field)
+    media = item.get("media")
+    title = item.get("title")
+    if not all(isinstance(value, str) and value.strip()
+               for value in (filename, media, title)):
+        return ""
+    return "https://us-southeast-1.linodeobjects.com/immersionkit/media/{}/{}/media/{}".format(
+        quote(media.strip(), safe=""),
+        quote(title.strip(), safe=""),
+        quote(filename.strip(), safe=""),
+    )
+
+
+def _download_as_data_uri(url, fallback_mime):
+    """Fetch media in Python and embed it, avoiding WebView remote-media/CORS issues."""
+    if not url:
+        return ""
+    request = Request(url, headers={
+        "User-Agent": "ImmersionKitConnect",
+        "Accept": "*/*",
+    })
+    try:
+        with urlopen(request, timeout=8) as response:
+            content = response.read(12 * 1024 * 1024 + 1)
+            if len(content) > 12 * 1024 * 1024:
+                return ""
+            content_type = response.headers.get_content_type()
+        if not content:
+            return ""
+        if not content_type or content_type == "application/octet-stream":
+            content_type = mimetypes.guess_type(url)[0] or fallback_mime
+        return "data:{};base64,{}".format(
+            content_type, base64.b64encode(content).decode("ascii")
+        )
+    except Exception:
+        return ""
+
+
+def _first_media_url(item, keys, legacy_field):
     for key in keys:
         candidate = _media_url(item.get(key))
         if candidate:
             return candidate
-        candidate = _media_url(media.get(key))
-        if candidate:
-            return candidate
-    return ""
+    return _legacy_media_url(item, legacy_field)
 
 
 def render(query, settings):
@@ -105,27 +148,28 @@ def render(query, settings):
             item.get("title") or item.get("deck") or item.get("index") or "Immersion Kit"
         ))
         translation = html.escape(str(item.get("translation") or item.get("meaning") or ""))
-        media = item.get("media") if isinstance(item.get("media"), dict) else {}
+        image_url = _first_media_url(
+            item, ("image_url", "thumbnail_url", "thumbnail"), "image"
+        )
+        sound_url = _first_media_url(
+            item, ("sound_url", "audio_url", "audio"), "sound"
+        )
 
-        image = _first_media_url(
-            item, media, ("image_url", "image", "thumbnail_url", "thumbnail")
-        )
-        sound = _first_media_url(
-            item, media, ("sound_url", "audio_url", "sound", "audio")
-        )
         media_html = ""
-        if image:
-            media_html += (
-                '<p><img loading="lazy" src="{}" alt="" '
-                'style="max-width:100%;height:auto;display:block"></p>'
-            ).format(html.escape(image, quote=True))
-        if sound:
-            audio_id = "ik-audio-{}".format(len(cards))
-            media_html += (
-                '<audio preload="none" id="{}" src="{}"></audio>'
-                '<button type="button" class="ik-play-audio" data-audio-id="{}">'
-                '▶ Play audio</button>'
-            ).format(audio_id, html.escape(sound, quote=True), audio_id)
+        if image_url:
+            image_data = _download_as_data_uri(image_url, "image/jpeg")
+            if image_data:
+                media_html += (
+                    '<p><img src="{}" alt="" '
+                    'style="max-width:100%;height:auto;display:block"></p>'
+                ).format(image_data)
+        if sound_url:
+            sound_data = _download_as_data_uri(sound_url, "audio/mpeg")
+            if sound_data:
+                media_html += (
+                    '<p><audio controls preload="none" '
+                    'style="width:100%" src="{}"></audio></p>'
+                ).format(sound_data)
 
         cards.append(
             "<article style='padding:10px 0;border-bottom:1px solid #888'>"
