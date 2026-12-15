@@ -1,4 +1,4 @@
-"""Compact custom-engine list and separate per-engine settings dialogs."""
+"""Custom-engine list with compact entries and dedicated settings dialogs."""
 from aqt.qt import (
     QCheckBox, QDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
     QPushButton, QSpinBox, QVBoxLayout, QWidget,
@@ -48,15 +48,16 @@ def set_engine_enabled(engine, enabled):
 
 
 class EngineSettingsDialog(QDialog):
-    """Settings for one engine, shown independently from the engine list."""
+    """Dedicated modal settings dialog for one engine."""
 
     def __init__(self, engine, parent=None):
         super().__init__(parent)
         self.engine = engine
         self.setWindowTitle("{} Settings".format(engine.name))
-        self.setMinimumWidth(420)
+        self.setMinimumWidth(440)
         root = QVBoxLayout(self)
         form = QFormLayout()
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
         root.addLayout(form)
 
         values = get_engine_settings(engine)
@@ -74,7 +75,7 @@ class EngineSettingsDialog(QDialog):
                 try:
                     widget.setValue(int(values.get(setting.key, setting.default)))
                 except (TypeError, ValueError):
-                    widget.setValue(int(setting.default or 1))
+                    widget.setValue(max(1, int(setting.default or 1)))
                 widget.valueChanged.connect(
                     lambda value, e=engine, k=setting.key:
                         set_engine_setting(e.id, k, int(value))
@@ -90,22 +91,29 @@ class EngineSettingsDialog(QDialog):
                 )
             form.addRow(setting.label, widget)
             if setting.description:
-                form.addRow(QLabel(setting.description, self))
+                description = QLabel(setting.description, self)
+                description.setWordWrap(True)
+                description.setStyleSheet("color: palette(mid);")
+                form.addRow("", description)
 
+        buttons = QHBoxLayout()
+        buttons.addStretch()
         close_button = QPushButton("Close", self)
         close_button.clicked.connect(self.accept)
-        root.addWidget(close_button)
+        buttons.addWidget(close_button)
+        root.addLayout(buttons)
 
 
 class EnginesTab(QWidget):
-    """One compact row per installed engine; details live in a dialog."""
+    """One well-formed entry per engine; settings open in a separate dialog."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._engine_registry = get_engine_registry(refresh=True)
-        self._dialogs = []
         self.root = QVBoxLayout(self)
-        self.root.addStretch()
+        self.root.setContentsMargins(12, 12, 12, 12)
+        self.root.setSpacing(14)
+        self._settings_dialog = None
         self.refresh()
 
     def refresh(self):
@@ -114,41 +122,44 @@ class EnginesTab(QWidget):
             widget = item.widget()
             if widget is not None:
                 widget.deleteLater()
-        self._dialogs.clear()
         self._engine_registry = get_engine_registry(refresh=True)
 
         for engine in self._engine_registry.list():
-            row = QWidget(self)
-            row_layout = QHBoxLayout(row)
-            row_layout.setContentsMargins(0, 8, 0, 2)
-            name = QLabel("<b>{}</b>".format(engine.name), row)
-            row_layout.addWidget(name, 1)
+            entry = QWidget(self)
+            entry_layout = QVBoxLayout(entry)
+            entry_layout.setContentsMargins(2, 4, 2, 4)
+            entry_layout.setSpacing(5)
 
-            enabled = QCheckBox("Enabled", row)
+            controls = QHBoxLayout()
+            name = QLabel("<b>{}</b>".format(engine.name), entry)
+            controls.addWidget(name, 1)
+
+            enabled = QCheckBox("Enabled", entry)
             enabled.setChecked(is_engine_enabled(engine))
             enabled.toggled.connect(
                 lambda value, item=engine: set_engine_enabled(item, value)
             )
-            row_layout.addWidget(enabled)
+            controls.addWidget(enabled)
 
-            settings_button = QPushButton("Settings", row)
+            settings_button = QPushButton("Settings", entry)
             settings_button.setEnabled(bool(engine.settings))
             settings_button.clicked.connect(
                 lambda _checked=False, item=engine: self._open_settings(item)
             )
-            row_layout.addWidget(settings_button)
-            self.root.insertWidget(self.root.count() - 1, row)
+            controls.addWidget(settings_button)
+            entry_layout.addLayout(controls)
 
             if engine.description:
-                description = QLabel(engine.description, self)
+                description = QLabel(engine.description, entry)
                 description.setWordWrap(True)
-                self.root.insertWidget(self.root.count() - 1, description)
+                entry_layout.addWidget(description)
+
+            self.root.addWidget(entry)
+
+        self.root.addStretch()
 
     def _open_settings(self, engine):
-        dialog = EngineSettingsDialog(engine, self)
-        self._dialogs.append(dialog)
-        dialog.finished.connect(
-            lambda _result, item=dialog: self._dialogs.remove(item)
-            if item in self._dialogs else None
-        )
-        dialog.open()
+        # Keep a strong reference for the full lifetime of the modal dialog.
+        self._settings_dialog = EngineSettingsDialog(engine, self)
+        self._settings_dialog.exec()
+        self._settings_dialog = None
