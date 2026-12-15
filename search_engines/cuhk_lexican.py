@@ -1,6 +1,4 @@
-"""CUHK Humanum Lexi-CAN fixed URL iframe smoke-test engine."""
-
-import html
+"""CUHK Humanum Lexi-CAN fixed URL navigation test engine."""
 
 ENGINE = {
     "id": "cuhk_lexican",
@@ -17,12 +15,4 @@ TEST_URL = (
 
 
 def render(query, settings):
-    escaped_url = html.escape(TEST_URL, quote=True)
-    return (
-        '<div style="height:100%;min-height:420px">'
-        '<iframe src="{}" title="CUHK Lexi-CAN results" '
-        'style="width:100%;height:70vh;min-height:420px;border:0" '
-        'referrerpolicy="no-referrer"></iframe>'
-        '<p><a href="{}" target="_blank" rel="noopener noreferrer">'
-        'Open CUHK Lexi-CAN in browser</a></p></div>'
-    ).format(escaped_url, escaped_url)
+    return TEST_URL
