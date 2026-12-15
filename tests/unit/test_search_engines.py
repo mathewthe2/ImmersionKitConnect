@@ -81,6 +81,7 @@ class SearchEnginesTest(unittest.TestCase):
         expected_url = (
             "https://humanum.arts.cuhk.edu.hk/Lexis/lexi-can/search.php?q=%A5%BB"
         )
+        self.assertTrue(module.IS_WEBPAGE)
         rendered = module.render("ignored query", {})
         self.assertEqual(rendered, expected_url)
 
