@@ -1,21 +1,23 @@
-"""CUHK Humanum Lexi-CAN Cantonese dictionary webpage search."""
+"""CUHK Humanum Lexi-CAN fixed URL iframe smoke-test engine."""
+
 import html
-from urllib.parse import quote_from_bytes
 
 ENGINE = {
     "id": "cuhk_lexican",
     "name": "CUHK Lexi-CAN",
-    "description": "Search the CUHK Humanum Lexi-CAN Cantonese dictionary.",
+    "description": "Test the CUHK Humanum Lexi-CAN iframe with a known working URL.",
     "enabled_by_default": True,
 }
 
+# Keep this exact URL fixed temporarily to isolate iframe/network behavior from
+# query encoding and URL construction.
+TEST_URL = (
+    "https://humanum.arts.cuhk.edu.hk/Lexis/lexi-can/search.php?q=%A5%BB"
+)
+
 
 def render(query, settings):
-    url = (
-        "https://humanum.arts.cuhk.edu.hk/Lexis/lexi-can/search.php?q="
-        + quote_from_bytes(str(query or "").strip().encode("big5"), safe="")
-    )
-    escaped_url = html.escape(url, quote=True)
+    escaped_url = html.escape(TEST_URL, quote=True)
     return (
         '<div style="height:100%;min-height:420px">'
         '<iframe src="{}" title="CUHK Lexi-CAN results" '
