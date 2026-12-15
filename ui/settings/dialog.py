@@ -121,7 +121,7 @@ class ImmersionKitSettings(QDialog):
         self.tabs.addTab(self.plugins_tab, "Plugins")
 
         self.engines_tab = EnginesTab(self)
-        self.tabs.addTab(self.engines_tab, "Custom Engines")
+        self.tabs.addTab(self.engines_tab, "Search Engines")
 
         layout.addWidget(self.tabs)
         buttons = QHBoxLayout()
