@@ -1,7 +1,7 @@
 """Immersion Kit search engine for the reviewer popup."""
 import html
 import json
-from urllib.parse import urlencode
+from urllib.parse import urlencode, quote
 from urllib.request import Request, urlopen
 
 
@@ -23,6 +23,7 @@ ENGINE = {
 }
 
 API_BASE = "https://apiv2.immersionkit.com"
+MEDIA_BASE = "https://immersionkit.s3.bhs.io.cloud.ovh.net"
 
 
 def _media_url(value):
@@ -50,6 +51,50 @@ def _media_fields(item):
     return image, sound
 
 
+
+def _build_media_url(filename, category, deck_title, bucket=MEDIA_BASE):
+    """Build the exact object key used by ik-turbo: media/category/title/media/file."""
+    filename = str(filename or "").strip()
+    category = str(category or "").strip()
+    deck_title = str(deck_title or "").strip()
+    if not filename or not category or not deck_title:
+        return ""
+    parts = ("media", category, deck_title, "media", filename)
+    return bucket.rstrip("/") + "/" + "/".join(quote(part, safe="") for part in parts)
+
+
+def _media_fields(item, metadata=None):
+    """Resolve absolute API URLs or filename fields using ik-turbo index metadata."""
+    image = _media_url(item.get("image"))
+    sound = _media_url(item.get("sound"))
+    image = image or _media_url(item.get("image_url")) or _media_url(item.get("thumbnail_url"))
+    sound = sound or _media_url(item.get("sound_url")) or _media_url(item.get("audio_url"))
+
+    meta = (metadata or {}).get(str(item.get("title") or ""), {})
+    category = item.get("category") or meta.get("category")
+    deck_title = meta.get("title") or item.get("deck_title") or item.get("deck")
+    if not image:
+        image = _build_media_url(item.get("image"), category, deck_title)
+    if not sound:
+        sound = _build_media_url(item.get("sound"), category, deck_title)
+    return image, sound
+
+
+def _fetch_index_metadata(api_key=""):
+    request = Request(
+        API_BASE + "/index_meta",
+        headers={"Accept": "application/json", "User-Agent": "ImmersionKitConnect"},
+    )
+    if api_key:
+        request.add_header("X-API-Key", api_key)
+    try:
+        with urlopen(request, timeout=8) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        data = payload.get("data", {}) if isinstance(payload, dict) else {}
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
 def render(query, settings):
     """Fetch and render search results as safe HTML for the embedded WebView."""
     query = str(query or "").strip()
@@ -64,6 +109,8 @@ def render(query, settings):
         "q": query,
         "limit": limit,
         "show_url_in_media": "true",
+        # Older FastAPI deployments expose the camelCase parameter.
+        "showUrlInMedia": "true",
         "is_get_count": "true",
         "locale": str(values.get("locale") or "detect"),
     }
@@ -94,6 +141,16 @@ def render(query, settings):
             html.escape(query)
         )
 
+    # Older FastAPI deployments ignore show_url_in_media and return media filenames.
+    # Fetch index metadata only when at least one result needs filename resolution.
+    needs_metadata = any(
+        isinstance(item, dict)
+        and any(item.get(field) and not _media_url(item.get(field))
+                for field in ("image", "sound"))
+        for item in examples[:limit]
+    )
+    metadata = _fetch_index_metadata(api_key) if needs_metadata else {}
+
     cards = []
     for item in examples[:limit]:
         if not isinstance(item, dict):
@@ -105,7 +162,7 @@ def render(query, settings):
             item.get("title") or item.get("deck") or item.get("index") or "Immersion Kit"
         ))
         translation = html.escape(str(item.get("translation") or item.get("meaning") or ""))
-        image_url, sound_url = _media_fields(item)
+        image_url, sound_url = _media_fields(item, metadata)
 
         media_html = ""
         if image_url:
