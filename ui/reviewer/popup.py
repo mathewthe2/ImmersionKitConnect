@@ -479,6 +479,7 @@ class ReviewerDictionaryPopup(QDialog):
         if engine_id == self._active_engine_id:
             return
         self._active_engine_id = engine_id
+        self._massif_max_results = 0
         self._content_cache.clear()
         if self._current_word:
             self.lookup(self._current_word, add_history=False)
