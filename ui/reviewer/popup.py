@@ -111,6 +111,7 @@ class ReviewerDictionaryPopup(QDialog):
 
         self._current_word = ""
         self._active_engine_id = "dictionary"
+        self._massif_max_results = 0
         self._engine_registry = get_engine_registry()
         self._engine_by_index = []
         self._history = []
@@ -341,6 +342,18 @@ class ReviewerDictionaryPopup(QDialog):
             window.__ikDictionaryLinksInstalled = true;
 
             document.addEventListener("click", function (event) {
+                const moreButton = event.target.closest
+                    ? event.target.closest("[data-massif-more]")
+                    : null;
+                if (moreButton) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (typeof pycmd === "function") {
+                        pycmd("immersionkitconnect:massif-more");
+                    }
+                    return;
+                }
+
                 const anchor = event.target.closest
                     ? event.target.closest("a")
                     : null;
@@ -392,6 +405,8 @@ class ReviewerDictionaryPopup(QDialog):
                 self._history.append(word)
             self._history_index = len(self._history) - 1
 
+        if word != self._current_word:
+            self._massif_max_results = 0
         self._current_word = word
         self.title_label.setText(word)
         if global_position is not None:
@@ -476,13 +491,47 @@ class ReviewerDictionaryPopup(QDialog):
         if engine is None or not is_engine_enabled(engine):
             return "<p>The selected lookup engine is unavailable or disabled.</p>"
         try:
-            body = engine.render(word, get_engine_settings(engine))
+            settings = get_engine_settings(engine)
+            if engine_id == "massif":
+                body = engine.module.render(
+                    word,
+                    settings,
+                    max_results=self._massif_max_results or None,
+                )
+            else:
+                body = engine.render(word, settings)
             return str(body or "<p>No results.</p>")
         except Exception as exc:
             return (
                 "<p>Lookup engine failed:</p><pre>"
                 + html.escape(str(exc)) + "</pre>"
             )
+
+    def load_more_massif(self):
+        """Fetch the next cumulative batch of Massif search results."""
+        if self._active_engine_id != "massif" or not self._current_word:
+            return
+        engine = self._engine_registry.get("massif")
+        if engine is None:
+            return
+        settings = get_engine_settings(engine)
+        try:
+            batch_size = max(1, min(100, int(settings.get("limit", 10))))
+        except (TypeError, ValueError):
+            batch_size = 10
+        next_limit = min(10000, (self._massif_max_results or batch_size) + batch_size)
+        if next_limit == self._massif_max_results:
+            return
+        self._massif_max_results = next_limit
+        word = self._current_word
+        engine_id = self._active_engine_id
+        cache_key = "{}:{}".format(engine_id, word)
+        body = self._render_active_engine_body(word, engine_id)
+        if word != self._current_word or engine_id != self._active_engine_id:
+            return
+        self._cache_content(cache_key, body)
+        self.webview.setHtml(self._document(body))
+        QTimer.singleShot(100, self._reset_scroll_position)
 
     def _render_lookup_body(self, word):
         db = None
