@@ -399,6 +399,14 @@ class ReviewerDictionaryPopup(QDialog):
 
         engine_id = self._active_engine_id
         cache_key = "{}:{}".format(engine_id, word)
+
+        # Present the selected engine immediately. Do not make the user wait
+        # for its network lookup before the popup switches to that engine.
+        if self._last_position is not None:
+            self._move_into_screen(self._last_position)
+        self.show()
+        self.raise_()
+
         cached = self._content_cache.get(cache_key)
         if cached is not None:
             self._content_cache.move_to_end(cache_key)
@@ -410,15 +418,11 @@ class ReviewerDictionaryPopup(QDialog):
             # event-loop turn so Qt can paint the popup before the request.
             self.webview.setHtml(self._document(""))
             QTimer.singleShot(
-                0, lambda w=word, e=engine_id, k=cache_key:
+                50, lambda w=word, e=engine_id, k=cache_key:
                     self._perform_lookup(w, e, k)
             )
 
         self._update_navigation_buttons()
-        if self._last_position is not None:
-            self._move_into_screen(self._last_position)
-        self.show()
-        self.raise_()
 
     def _perform_lookup(self, word, engine_id, cache_key):
         if word != self._current_word or engine_id != self._active_engine_id:
