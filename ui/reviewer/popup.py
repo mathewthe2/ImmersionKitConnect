@@ -480,6 +480,11 @@ class ReviewerDictionaryPopup(QDialog):
         self.webview.setHtml(self._document(skeleton))
 
     def _on_lookup_completed(self, generation, word, engine_id, body):
+        worker = self.sender()
+        if worker is not None:
+            worker.deleteLater()
+        if self._engine_worker is worker:
+            self._engine_worker = None
         if (
             generation != self._lookup_generation
             or word != self._current_word
@@ -491,10 +496,6 @@ class ReviewerDictionaryPopup(QDialog):
         self.webview.setHtml(self._document(body))
         if engine_id == "dictionary":
             self._schedule_link_prefetch(body, word)
-        worker = self._engine_worker
-        self._engine_worker = None
-        if worker is not None:
-            worker.deleteLater()
         QTimer.singleShot(100, self._reset_scroll_position)
 
     def _refresh_engine_selector(self):
