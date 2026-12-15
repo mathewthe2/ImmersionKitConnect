@@ -1,4 +1,5 @@
 import html
+import json
 from collections import OrderedDict
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, urlparse
@@ -544,7 +545,7 @@ class ReviewerDictionaryPopup(QDialog):
                 const body = document.body;
                 const text = body ? (body.innerText || "").trim() : "";
                 const diagnostics = window.__ikWebpageDiagnostics || { errors: [] };
-                return {
+                return JSON.stringify({
                     title: document.title || "",
                     ready_state: document.readyState,
                     body_text_length: text.length,
@@ -553,17 +554,37 @@ class ReviewerDictionaryPopup(QDialog):
                     document_html_length: document.documentElement
                         ? document.documentElement.outerHTML.length : 0,
                     errors: diagnostics.errors || []
-                };
+                });
             })();
         """
 
-        def on_result(result):
+        callback_state = {"called": False}
+
+        def on_result(raw_result):
+            callback_state["called"] = True
             if (
                 not self._webpage_debug_active
                 or generation != self._webpage_inspection_generation
             ):
                 return
-            result = result or {}
+            if not isinstance(raw_result, str):
+                self._set_webpage_status(
+                    "PAGE DIAGNOSTICS FAILED ({})\\n"
+                    "JavaScript ran, but Qt returned {!r} instead of JSON.\\n"
+                    .format(delay_label, raw_result)
+                    + self._webpage_status_context()
+                )
+                return
+            try:
+                result = json.loads(raw_result)
+            except (TypeError, ValueError) as error:
+                self._set_webpage_status(
+                    "PAGE DIAGNOSTICS FAILED ({})\\n"
+                    "Could not parse JavaScript result: {}\\n"
+                    .format(delay_label, error)
+                    + self._webpage_status_context()
+                )
+                return
             errors = result.get("errors") or []
             lines = [
                 "PAGE DIAGNOSTICS ({})".format(delay_label),
@@ -588,7 +609,32 @@ class ReviewerDictionaryPopup(QDialog):
                 "\n".join(lines) + "\n" + self._webpage_status_context()
             )
 
-        self.webview.page().runJavaScript(javascript, on_result)
+        try:
+            self.webview.page().runJavaScript(javascript, on_result)
+        except Exception as error:
+            callback_state["called"] = True
+            self._set_webpage_status(
+                "PAGE DIAGNOSTICS FAILED ({})\\n"
+                "Could not execute JavaScript: {}\\n".format(delay_label, error)
+                + self._webpage_status_context()
+            )
+            return
+
+        def on_timeout():
+            if (
+                callback_state["called"]
+                or not self._webpage_debug_active
+                or generation != self._webpage_inspection_generation
+            ):
+                return
+            self._set_webpage_status(
+                "PAGE DIAGNOSTICS TIMED OUT ({})\\n"
+                "Qt WebEngine did not invoke the JavaScript result callback.\\n"
+                .format(delay_label)
+                + self._webpage_status_context()
+            )
+
+        QTimer.singleShot(2000, on_timeout)
 
     def _on_webpage_load_finished(self, ok):
         if not self._webpage_debug_active:
