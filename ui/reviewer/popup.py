@@ -561,12 +561,18 @@ class ReviewerDictionaryPopup(QDialog):
         self._massif_loading = True
         word = self._current_word
         engine_id = self._active_engine_id
-        body = engine.module.render(
-            word,
-            settings,
-            max_results=next_limit,
-            offset=current_limit,
-        )
+        try:
+            body = engine.module.render(
+                word,
+                settings,
+                max_results=next_limit,
+                offset=current_limit,
+            )
+        except Exception as exc:
+            body = "<p>Could not load more Massif results: {}</p>".format(
+                html.escape(str(exc))
+            )
+
         if word != self._current_word or engine_id != self._active_engine_id:
             self._massif_loading = False
             return
