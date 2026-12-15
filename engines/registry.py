@@ -36,15 +36,7 @@ def render_webpage_template(query, template):
     parsed = urlsplit(url)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
         raise ValueError("The URL template must produce a valid http or https URL.")
-    escaped_url = html.escape(url, quote=True)
-    return (
-        '<div class="ik-webpage-search" style="height:100%;min-height:420px">'
-        '<iframe src="{}" title="Webpage search results" '
-        'style="width:100%;height:70vh;min-height:420px;border:0" '
-        'referrerpolicy="no-referrer"></iframe>'
-        '<p><a href="{}" target="_blank" rel="noopener noreferrer">'
-        'Open search results in browser</a></p></div>'
-    ).format(escaped_url, escaped_url)
+    return url
 
 
 def _configured_webpage_module(config):
