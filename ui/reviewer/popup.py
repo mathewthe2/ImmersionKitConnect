@@ -576,7 +576,7 @@ class ReviewerDictionaryPopup(QDialog):
                 ),
                 "Body text: {}".format(
                     (result.get("body_text_excerpt") or "(empty)")
-                    .replace("\\n", " ")[:500]
+                    .replace("\n", " ")[:500]
                 ),
                 "JavaScript errors: {}".format(len(errors)),
             ]
@@ -585,7 +585,7 @@ class ReviewerDictionaryPopup(QDialog):
                     error.get("kind", "error"), error.get("message", "")
                 ))
             self._set_webpage_status(
-                "\\n".join(lines) + "\\n" + self._webpage_status_context()
+                "\n".join(lines) + "\n" + self._webpage_status_context()
             )
 
         self.webview.eval(javascript, on_result)
