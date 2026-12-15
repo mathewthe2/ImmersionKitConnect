@@ -91,15 +91,23 @@ def _render_result(item, index):
 
     source = _source_html(item.get("sample_source"))
     source_count = item.get("source_count")
-    extra = ""
+    token_groups = item.get("tokens") or []
+    token_count = sum(
+        len(group) for group in token_groups if isinstance(group, list)
+    )
+    metadata = ""
+    if token_count:
+        metadata += "<div style='font-size:0.8em;opacity:.65'>{} tokens</div>".format(
+            token_count
+        )
     if isinstance(source_count, int) and source_count > 1:
-        extra = "<div style='font-size:0.8em;opacity:.65'>{:,} occurrences</div>".format(
+        metadata += "<div style='font-size:0.8em;opacity:.65'>{:,} occurrences</div>".format(
             source_count
         )
     return (
         "<article style='padding:10px 0;border-bottom:1px solid palette(mid)'>"
         "<p style='line-height:1.7'>{}</p>{}{}</article>"
-    ).format(sentence, source, extra)
+    ).format(sentence, source, metadata)
 
 
 def _fetch(query, max_results):
