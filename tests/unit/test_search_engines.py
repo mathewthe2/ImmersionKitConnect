@@ -27,17 +27,26 @@ class SearchEnginesTest(unittest.TestCase):
         )
         self.previous_aqt = sys.modules.get("aqt")
         sys.modules["aqt"] = aqt
-
         profiles_path = PROJECT_ROOT / "ui" / "settings" / "profiles.py"
         spec = importlib.util.spec_from_file_location("engine_profiles_test", profiles_path)
         self.profiles = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.profiles)
         sys.modules["ui.settings.profiles"] = self.profiles
-
-        base_path = PROJECT_ROOT / "engines" / "base.py"
-        spec = importlib.util.spec_from_file_location("engine_base_test", base_path)
-        self.base = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(self.base)
+        registry_path = PROJECT_ROOT / "engines" / "registry.py"
+        spec = importlib.util.spec_from_file_location("engine_registry_test", registry_path)
+        self.registry_module = importlib.util.module_from_spec(spec)
+        # Load as a package module so the relative import of base works.
+        package = types.ModuleType("engines")
+        package.__path__ = [str(PROJECT_ROOT / "engines")]
+        sys.modules["engines"] = package
+        base_spec = importlib.util.spec_from_file_location("engines.base", PROJECT_ROOT / "engines" / "base.py")
+        base = importlib.util.module_from_spec(base_spec)
+        sys.modules["engines.base"] = base
+        base_spec.loader.exec_module(base)
+        registry_spec = importlib.util.spec_from_file_location("engines.registry", registry_path)
+        self.registry_module = importlib.util.module_from_spec(registry_spec)
+        sys.modules["engines.registry"] = self.registry_module
+        registry_spec.loader.exec_module(self.registry_module)
 
     def tearDown(self):
         self.profile_dir.cleanup()
@@ -45,76 +54,48 @@ class SearchEnginesTest(unittest.TestCase):
             sys.modules.pop("aqt", None)
         else:
             sys.modules["aqt"] = self.previous_aqt
-        sys.modules.pop("ui.settings.profiles", None)
+        for name in ("ui.settings.profiles", "engines.registry", "engines.base", "engines"):
+            sys.modules.pop(name, None)
 
-    def _load_module(self, path, name):
-        spec = importlib.util.spec_from_file_location(name, path)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        return module
+    def test_webpage_template_encodes_query_and_embeds_url(self):
+        url = "https://example.com/search?q={q}"
+        rendered = self.registry_module.render_webpage_template("言葉 & test", url)
+        self.assertIn("q=%E8%A8%80%E8%91%89%20%26%20test", rendered)
+        self.assertIn("<iframe", rendered)
+        self.assertIn("Open search results in browser", rendered)
 
-    def test_youglish_engine_uses_selected_default_language(self):
-        module = self._load_module(
-            PROJECT_ROOT / "search_engines" / "youglish.py",
-            "youglish_engine_test",
-        )
-        engine = self.base.validate_engine_module(module)
-        self.assertEqual(engine.id, "youglish")
-        self.assertEqual(engine.defaults()["language"], "Japanese")
-        self.assertIn("English", engine.settings[0].options)
-        rendered = module.render("言葉", {"language": "Korean"})
-        self.assertIn('var query = "\\u8a00\\u8449";', rendered)
-        self.assertIn('var language = "korean";', rendered)
-        self.assertIn("widget.fetch(query, language)", rendered)
-        self.assertIn("Powered by YouGlish.com", rendered)
-
-    def test_youglish_language_falls_back_to_default_for_invalid_value(self):
-        module = self._load_module(
-            PROJECT_ROOT / "search_engines" / "youglish.py",
-            "youglish_invalid_language_test",
-        )
-        rendered = module.render("hello", {"language": "Not a language"})
-        self.assertIn('var language = "japanese";', rendered)
-
-    def test_engine_settings_are_saved_per_profile_and_engine(self):
-        self.profiles.set_setting(
-            "search_engine_settings",
-            {"youglish": {"language": "Korean"}},
-        )
-        self.profiles.create_profile("Work")
-        self.profiles.set_setting(
-            "search_engine_settings",
-            {"youglish": {"language": "English"}},
-        )
-        self.profiles.set_active_profile("Default")
-        settings = self.profiles.get_setting("search_engine_settings")
-        self.assertEqual(settings["youglish"]["language"], "Korean")
-        self.profiles.set_active_profile("Work")
-        settings = self.profiles.get_setting("search_engine_settings")
-        self.assertEqual(settings["youglish"]["language"], "English")
-
-    def test_select_settings_require_valid_options_and_default(self):
-        valid = types.SimpleNamespace(
-            ENGINE={
-                "id": "select-test", "name": "Select", "description": "Select",
-                "settings": [{
-                    "key": "language", "type": "select", "default": "Japanese",
-                    "options": ["Japanese", "English"],
-                }],
-            },
-            render=lambda query, settings: query,
-        )
-        engine = self.base.validate_engine_module(valid)
-        self.assertEqual(engine.settings[0].options, ["Japanese", "English"])
-        invalid = types.SimpleNamespace(
-            ENGINE={
-                "id": "invalid-select", "name": "Invalid", "description": "Invalid",
-                "settings": [{
-                    "key": "language", "type": "select", "default": "French",
-                    "options": ["Japanese", "English"],
-                }],
-            },
-            render=lambda query, settings: query,
-        )
+    def test_webpage_template_rejects_missing_or_unknown_placeholders(self):
         with self.assertRaises(ValueError):
-            self.base.validate_engine_module(invalid)
+            self.registry_module.render_webpage_template("word", "https://example.com/")
+        with self.assertRaises(ValueError):
+            self.registry_module.render_webpage_template("word", "https://example.com/?q={reading}")
+
+    def test_cuhk_sample_uses_requested_template(self):
+        rendered = self.registry_module.render_webpage_template(
+            "字", "https://humanum.arts.cuhk.edu.hk/Lexis/lexi-can/search.php?q={q}"
+        )
+        self.assertIn(
+            "https://humanum.arts.cuhk.edu.hk/Lexis/lexi-can/search.php?q=%E5%AD%97",
+            rendered,
+        )
+
+    def test_webpage_engines_are_saved_per_settings_profile(self):
+        self.profiles.set_setting("webpage_search_engines", [{
+            "id": "webpage_alpha", "name": "Alpha",
+            "url_template": "https://alpha.example/?q={q}",
+        }])
+        self.profiles.create_profile("Work")
+        self.profiles.set_setting("webpage_search_engines", [{
+            "id": "webpage_beta", "name": "Beta",
+            "url_template": "https://beta.example/?q={q}",
+        }])
+        self.profiles.set_active_profile("Default")
+        self.assertEqual(
+            self.profiles.get_setting("webpage_search_engines")[0]["id"],
+            "webpage_alpha",
+        )
+        self.profiles.set_active_profile("Work")
+        self.assertEqual(
+            self.profiles.get_setting("webpage_search_engines")[0]["id"],
+            "webpage_beta",
+        )
