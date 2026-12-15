@@ -149,10 +149,10 @@ def render(query, settings):
         ))
         translation = html.escape(str(item.get("translation") or item.get("meaning") or ""))
         image_url = _first_media_url(
-            item, ("image_url", "thumbnail_url", "thumbnail"), "image"
+            item, ("image_url", "image", "thumbnail_url", "thumbnail"), "image"
         )
         sound_url = _first_media_url(
-            item, ("sound_url", "audio_url", "audio"), "sound"
+            item, ("sound_url", "sound", "audio_url", "audio"), "sound"
         )
 
         media_html = ""
