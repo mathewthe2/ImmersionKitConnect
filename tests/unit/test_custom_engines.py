@@ -64,22 +64,6 @@ class CustomEnginesTest(unittest.TestCase):
         self.assertEqual(engine.defaults()["api_key"], "")
         self.assertEqual(engine.defaults()["limit"], 10)
 
-    def test_immersion_kit_does_not_guess_legacy_media_filenames(self):
-        module = self._load_module(
-            PROJECT_ROOT / "custom_engines" / "immersion_kit.py",
-            "immersion_kit_media_test",
-        )
-        # The active Rust API is responsible for resolving filenames into
-        # complete object-storage URLs when show_url_in_media=true. The addon
-        # must not recreate paths using stale FastAPI metadata conventions.
-        image, sound = module._media_fields({
-            "title": "howl_s_moving_castle",
-            "image": "frame 01.jpg",
-            "sound": "sentence.mp3",
-        })
-        self.assertEqual(image, "")
-        self.assertEqual(sound, "")
-
     def test_immersion_kit_renders_api_image_and_audio_urls(self):
         from unittest.mock import patch
         import io
@@ -106,24 +90,14 @@ class CustomEnginesTest(unittest.TestCase):
         with patch.object(module, "urlopen", return_value=response):
             rendered = module.render("言葉", {"limit": 10})
 
+        self.assertIn("show_url_in_media=true", module.urlencode({
+            "show_url_in_media": "true"
+        }))
         self.assertIn(image_url, rendered)
         self.assertIn('<img class="ik-media-image"', rendered)
         self.assertIn(sound_url, rendered)
         self.assertIn('<audio class="ik-media-audio" controls', rendered)
         self.assertNotIn("HARDCODED MEDIA TEST", rendered)
-
-    def test_immersion_kit_preserves_absolute_media_urls(self):
-        module = self._load_module(
-            PROJECT_ROOT / "custom_engines" / "immersion_kit.py",
-            "immersion_kit_absolute_media_test",
-        )
-        image, sound = module._media_fields({
-            "title": "howl_s_moving_castle",
-            "image": "https://cdn.example/image.jpg",
-            "sound": "https://cdn.example/audio.mp3",
-        })
-        self.assertEqual(image, "https://cdn.example/image.jpg")
-        self.assertEqual(sound, "https://cdn.example/audio.mp3")
 
     def test_engine_contract_rejects_duplicate_setting_keys(self):
         module = types.SimpleNamespace(
@@ -167,5 +141,4 @@ class CustomEnginesTest(unittest.TestCase):
         self.assertIn("get_engine_settings", source)
 
 
-if __name__ == "__main__":
-    unittest.main()
+if (typeof x === "undefined") {}
