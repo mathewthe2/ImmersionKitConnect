@@ -1,4 +1,5 @@
 import html
+import json
 from collections import OrderedDict
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, urlparse
@@ -7,8 +8,9 @@ from aqt import mw
 from aqt.qt import (
     QDialog, QFrame, QHBoxLayout, QLabel, QPoint, QComboBox,
     QApplication, QEvent, QPushButton, QTimer, QVBoxLayout, QWidget, Qt,
+    QUrl, QWebEngineScript,
 )
-from aqt.webview import AnkiWebView
+from aqt.webview import AnkiWebView, AnkiWebViewKind
 
 from ...dictionaries.rendering import render_lookup_results
 from ...dictionaries.rendering.theme import get_dictionary_theme_css
@@ -169,9 +171,39 @@ class ReviewerDictionaryPopup(QDialog):
         self._refresh_engine_selector()
         root.addWidget(header)
 
-        self.webview = AnkiWebView(self, title="ImmersionKit Reviewer Popup")
+        self.webpage_status = QLabel(self)
+        self.webpage_status.setWordWrap(True)
+        self.webpage_status.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        self.webpage_status.setStyleSheet(
+            "QLabel { padding: 4px 7px; color: palette(text); "
+            "background: palette(alternate-base); font-size: 11px; }"
+        )
+        self.webpage_status.hide()
+        root.addWidget(self.webpage_status)
+
+        self.webview = AnkiWebView(
+            self,
+            title="ImmersionKit Reviewer Popup",
+            kind=AnkiWebViewKind.EDITOR,
+        )
         self.webview.requiresCol = False
+        self.webview.loadStarted.connect(self._on_webpage_load_started)
+        self.webview.loadProgress.connect(self._on_webpage_load_progress)
+        self.webview.loadFinished.connect(self._on_webpage_load_finished)
+        self.webview.urlChanged.connect(self._on_webpage_url_changed)
+        page = self.webview.page()
+        self._install_webpage_diagnostics(page)
+        loading_changed = getattr(page, "loadingChanged", None)
+        if loading_changed is not None:
+            loading_changed.connect(self._on_webpage_loading_changed)
         root.addWidget(self.webview, 1)
+
+        self._webpage_debug_active = False
+        self._webpage_target_url = ""
+        self._webpage_last_error = ""
+        self._webpage_inspection_generation = 0
 
         self.webview.setHtml(self._document(
             "<p>Select a word in a review card to look it up.</p>"
@@ -381,6 +413,331 @@ class ReviewerDictionaryPopup(QDialog):
             + "</head><body>" + body + "</body></html>"
         )
 
+    def _set_webpage_status(self, message):
+        if not self._webpage_debug_active:
+            return
+        self.webpage_status.setText(message)
+        self.webpage_status.show()
+
+    def _current_webpage_url(self):
+        return self.webview.url()
+
+    def _is_remote_webpage_url(self, url=None):
+        """Ignore Anki's local legacyPageData document in webpage diagnostics."""
+        url = url or self._current_webpage_url()
+        scheme = str(url.scheme() or "").lower()
+        host = str(url.host() or "").lower()
+        return (
+            scheme in ("http", "https")
+            and host not in ("", "localhost", "127.0.0.1", "::1")
+        )
+
+    @staticmethod
+    def _loading_info_value(info, name):
+        """Read a QWebEngineLoadingInfo value across Qt bindings."""
+        value = getattr(info, name, None)
+        if callable(value):
+            try:
+                value = value()
+            except (RuntimeError, TypeError):
+                return None
+        if value is None:
+            return None
+        if hasattr(value, "toString") and callable(value.toString):
+            try:
+                rendered = value.toString()
+                if rendered:
+                    return str(rendered)
+            except RuntimeError:
+                pass
+        return str(value)
+
+    def _webpage_status_context(self):
+        page = self.webview.page()
+        current_url = self._current_webpage_url().toString()
+        requested_url = ""
+        requested = getattr(page, "requestedUrl", None)
+        if callable(requested):
+            try:
+                requested_url = requested().toString()
+            except RuntimeError:
+                pass
+        return "Target URL: {}\nRequested URL: {}\nCurrent URL: {}".format(
+            self._webpage_target_url or "(unknown)",
+            requested_url or "(not available)",
+            current_url or "(not available)",
+        )
+
+    def _on_webpage_load_started(self):
+        if not self._webpage_debug_active:
+            return
+        if not self._is_remote_webpage_url():
+            self._set_webpage_status(
+                "Waiting for remote navigation...\n"
+                + self._webpage_status_context()
+            )
+            return
+        self._webpage_last_error = ""
+        self._set_webpage_status(
+            "Remote page load started.\n" + self._webpage_status_context()
+        )
+
+    def _on_webpage_load_progress(self, progress):
+        if not self._webpage_debug_active:
+            return
+        if not self._is_remote_webpage_url():
+            self._set_webpage_status(
+                "Waiting for remote navigation...\n"
+                + self._webpage_status_context()
+            )
+            return
+        self._set_webpage_status(
+            "Remote page loading: {}%\n{}".format(
+                progress, self._webpage_status_context()
+            )
+        )
+
+    def _install_webpage_diagnostics(self, page):
+        """Capture page errors from document creation, before site scripts run."""
+        script = QWebEngineScript()
+        script.setName("immersionkitconnect-webpage-diagnostics")
+        script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
+        script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
+        script.setRunsOnSubFrames(True)
+        script.setSourceCode("""
+            (() => {
+                if (window.__ikWebpageDiagnostics) return;
+                const diagnostics = { errors: [] };
+                const record = (kind, message) => {
+                    diagnostics.errors.push({
+                        kind: kind,
+                        message: String(message || "").slice(0, 1000)
+                    });
+                    if (diagnostics.errors.length > 20) diagnostics.errors.shift();
+                };
+                window.addEventListener("error", event => {
+                    record("error", event.message || event.error || event.filename);
+                });
+                window.addEventListener("unhandledrejection", event => {
+                    record("unhandledrejection", event.reason);
+                });
+                const originalError = console.error.bind(console);
+                console.error = (...args) => {
+                    record("console.error", args.map(String).join(" "));
+                    originalError(...args);
+                };
+                window.__ikWebpageDiagnostics = diagnostics;
+            })();
+        """)
+        page.scripts().insert(script)
+
+    def _inspect_webpage(self, generation, delay_label):
+        """Report DOM state and captured JavaScript errors after navigation."""
+        if (
+            not self._webpage_debug_active
+            or generation != self._webpage_inspection_generation
+            or not self._is_remote_webpage_url()
+        ):
+            return
+
+        javascript = """
+            (() => {
+                const body = document.body;
+                const text = body ? (body.innerText || "").trim() : "";
+                const diagnostics = window.__ikWebpageDiagnostics || { errors: [] };
+                return JSON.stringify({
+                    title: document.title || "",
+                    ready_state: document.readyState,
+                    body_text_length: text.length,
+                    body_text_excerpt: text.slice(0, 500),
+                    body_html_length: body ? body.innerHTML.length : 0,
+                    document_html_length: document.documentElement
+                        ? document.documentElement.outerHTML.length : 0,
+                    errors: diagnostics.errors || []
+                });
+            })();
+        """
+
+        callback_state = {"called": False}
+
+        def on_result(raw_result):
+            callback_state["called"] = True
+            if (
+                not self._webpage_debug_active
+                or generation != self._webpage_inspection_generation
+            ):
+                return
+            if not isinstance(raw_result, str):
+                self._set_webpage_status(
+                    "PAGE DIAGNOSTICS FAILED ({})\\n"
+                    "JavaScript ran, but Qt returned {!r} instead of JSON.\\n"
+                    .format(delay_label, raw_result)
+                    + self._webpage_status_context()
+                )
+                return
+            try:
+                result = json.loads(raw_result)
+            except (TypeError, ValueError) as error:
+                self._set_webpage_status(
+                    "PAGE DIAGNOSTICS FAILED ({})\\n"
+                    "Could not parse JavaScript result: {}\\n"
+                    .format(delay_label, error)
+                    + self._webpage_status_context()
+                )
+                return
+            errors = result.get("errors") or []
+            lines = [
+                "PAGE DIAGNOSTICS ({})".format(delay_label),
+                "Title: {}".format(result.get("title") or "(empty)"),
+                "Ready state: {}".format(result.get("ready_state") or "(unknown)"),
+                "Body text length: {}".format(result.get("body_text_length", 0)),
+                "Body HTML length: {}".format(result.get("body_html_length", 0)),
+                "Document HTML length: {}".format(
+                    result.get("document_html_length", 0)
+                ),
+                "Body text: {}".format(
+                    (result.get("body_text_excerpt") or "(empty)")
+                    .replace("\n", " ")[:500]
+                ),
+                "JavaScript errors: {}".format(len(errors)),
+            ]
+            for error in errors[-10:]:
+                lines.append("{}: {}".format(
+                    error.get("kind", "error"), error.get("message", "")
+                ))
+            self._set_webpage_status(
+                "\n".join(lines) + "\n" + self._webpage_status_context()
+            )
+
+        try:
+            self.webview.page().runJavaScript(javascript, on_result)
+        except Exception as error:
+            callback_state["called"] = True
+            self._set_webpage_status(
+                "PAGE DIAGNOSTICS FAILED ({})\\n"
+                "Could not execute JavaScript: {}\\n".format(delay_label, error)
+                + self._webpage_status_context()
+            )
+            return
+
+        def on_timeout():
+            if (
+                callback_state["called"]
+                or not self._webpage_debug_active
+                or generation != self._webpage_inspection_generation
+            ):
+                return
+            self._set_webpage_status(
+                "PAGE DIAGNOSTICS TIMED OUT ({})\\n"
+                "Qt WebEngine did not invoke the JavaScript result callback.\\n"
+                .format(delay_label)
+                + self._webpage_status_context()
+            )
+
+        QTimer.singleShot(2000, on_timeout)
+
+    def _on_webpage_load_finished(self, ok):
+        if not self._webpage_debug_active:
+            return
+        if not self._is_remote_webpage_url():
+            self._set_webpage_status(
+                "Local Anki placeholder loaded; remote navigation has not "
+                "started.\n" + self._webpage_status_context()
+            )
+            return
+        if ok:
+            generation = self._webpage_inspection_generation
+            self._set_webpage_status(
+                "Remote page load finished; inspecting rendered content...\n"
+                + self._webpage_status_context()
+            )
+            self._inspect_webpage(generation, "immediately")
+            QTimer.singleShot(
+                2000, lambda g=generation:
+                    self._inspect_webpage(g, "after 2 seconds")
+            )
+            QTimer.singleShot(
+                5000, lambda g=generation:
+                    self._inspect_webpage(g, "after 5 seconds")
+            )
+        else:
+            if not self._webpage_last_error:
+                self._webpage_last_error = (
+                    "Qt WebEngine reported loadFinished(False), but did not "
+                    "provide a loading error. See the URL details below."
+                )
+            self._set_webpage_status(
+                "REMOTE LOAD FAILED\n{}\n{}".format(
+                    self._webpage_last_error, self._webpage_status_context()
+                )
+            )
+
+    def _on_webpage_url_changed(self, url):
+        if not self._webpage_debug_active:
+            return
+        if self._is_remote_webpage_url(url):
+            self._set_webpage_status(
+                "Remote navigation: {}\n{}".format(
+                    url.toString(), self._webpage_status_context()
+                )
+            )
+        else:
+            self._set_webpage_status(
+                "Anki local page (not the remote site). Waiting for remote "
+                "navigation...\n" + self._webpage_status_context()
+            )
+
+    def _on_webpage_loading_changed(self, info):
+        if not self._webpage_debug_active:
+            return
+
+        # Use the URL attached to this loading event. The WebView's current
+        # URL can still be the local Anki placeholder while Qt is reporting
+        # the remote request's failure.
+        info_url = self._loading_info_value(info, "url")
+        try:
+            event_url = QUrl(info_url) if info_url else None
+        except (RuntimeError, TypeError):
+            event_url = None
+        if event_url is None or not self._is_remote_webpage_url(event_url):
+            return
+
+        error = self._loading_info_value(info, "errorString")
+        domain = self._loading_info_value(info, "errorDomain")
+        code = self._loading_info_value(info, "errorCode")
+        status = self._loading_info_value(info, "status")
+        is_error_page = self._loading_info_value(info, "isErrorPage")
+        if error or is_error_page == "True":
+            details = [
+                "Error: {}".format(error or "(no error string supplied)"),
+                "Error domain: {}".format(domain or "(unavailable)"),
+                "Error code: {}".format(code or "(unavailable)"),
+                "Load status: {}".format(status or "(unavailable)"),
+                "Error page: {}".format(is_error_page or "(unavailable)"),
+                "Failed URL: {}".format(info_url),
+            ]
+            self._webpage_last_error = "\n".join(details)
+            self._set_webpage_status(
+                "REMOTE LOAD ERROR\n{}\n{}".format(
+                    self._webpage_last_error, self._webpage_status_context()
+                )
+            )
+
+    def _start_webpage_debug(self, url):
+        self._webpage_inspection_generation += 1
+        self._webpage_debug_active = True
+        self._webpage_target_url = str(url)
+        self._webpage_last_error = ""
+        self.webpage_status.show()
+        self._set_webpage_status(
+            "Preparing remote navigation...\n"
+            + self._webpage_status_context()
+        )
+
+    def _stop_webpage_debug(self):
+        self._webpage_debug_active = False
+        self.webpage_status.hide()
+
     def lookup(self, word, global_position=None, add_history=True):
         word = str(word or "").strip()
         if not word:
@@ -410,19 +767,37 @@ class ReviewerDictionaryPopup(QDialog):
         cached = self._content_cache.get(cache_key)
         if cached is not None:
             self._content_cache.move_to_end(cache_key)
-            self.webview.setHtml(self._document(cached))
+            if self._is_webpage_engine(engine_id):
+                self._start_webpage_debug(cached)
+                self.webview.set_open_links_externally(False)
+                self.webview.load_url(QUrl(cached))
+            else:
+                self._stop_webpage_debug()
+                self.webview.setHtml(self._document(cached))
             if engine_id == "dictionary":
                 self._schedule_link_prefetch(cached, word)
         else:
             # No loading placeholder or worker thread: defer the lookup one
             # event-loop turn so Qt can paint the popup before the request.
-            self.webview.setHtml(self._document(""))
+            if self._is_webpage_engine(engine_id):
+                self._start_webpage_debug("Preparing webpage lookup...")
+                self.webview.set_open_links_externally(False)
+                self.webview.setHtml(self._document("<p>Loading webpage...</p>"))
+            else:
+                self._stop_webpage_debug()
+                self.webview.setHtml(self._document(""))
             QTimer.singleShot(
                 50, lambda w=word, e=engine_id, k=cache_key:
                     self._perform_lookup(w, e, k)
             )
 
         self._update_navigation_buttons()
+
+    def _is_webpage_engine(self, engine_id):
+        engine = self._engine_registry.get(engine_id)
+        return bool(
+            engine is not None and getattr(engine.module, "IS_WEBPAGE", False)
+        )
 
     def _perform_lookup(self, word, engine_id, cache_key):
         if word != self._current_word or engine_id != self._active_engine_id:
@@ -431,7 +806,13 @@ class ReviewerDictionaryPopup(QDialog):
         if word != self._current_word or engine_id != self._active_engine_id:
             return
         self._cache_content(cache_key, body)
-        self.webview.setHtml(self._document(body))
+        if self._is_webpage_engine(engine_id):
+            self._start_webpage_debug(body)
+            self.webview.set_open_links_externally(False)
+            self.webview.load_url(QUrl(body))
+        else:
+            self._stop_webpage_debug()
+            self.webview.setHtml(self._document(body))
         if engine_id == "dictionary":
             self._schedule_link_prefetch(body, word)
         QTimer.singleShot(100, self._reset_scroll_position)
