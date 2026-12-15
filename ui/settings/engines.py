@@ -1,7 +1,6 @@
 """Settings UI for custom lookup engines and their per-profile options."""
-from aqt import mw
 from aqt.qt import (
-    QCheckBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QSpinBox,
+    QCheckBox, QFormLayout, QLabel, QLineEdit, QSpinBox,
     QVBoxLayout, QWidget,
 )
 
@@ -53,7 +52,6 @@ class EnginesTab(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._widgets = {}
-        self._engine_checks = {}
         self._engine_registry = get_engine_registry(refresh=True)
         root = QVBoxLayout(self)
         root.addWidget(QLabel(
@@ -72,7 +70,6 @@ class EnginesTab(QWidget):
         while self.form.rowCount():
             self.form.removeRow(0)
         self._widgets.clear()
-        self._engine_checks.clear()
         self._engine_registry = get_engine_registry(refresh=True)
         for engine in self._engine_registry.list():
             enabled = QCheckBox("Enabled", self)
