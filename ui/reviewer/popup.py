@@ -369,7 +369,11 @@ class ReviewerDictionaryPopup(QDialog):
                 }, { root: null, rootMargin: "250px 0px", threshold: 0 });
                 massifObserver.observe(sentinel);
             }
-            observeMassifSentinel();
+            if (document.readyState === "loading") {
+                document.addEventListener("DOMContentLoaded", observeMassifSentinel);
+            } else {
+                observeMassifSentinel();
+            }
 
             document.addEventListener("click", function (event) {
                 const anchor = event.target.closest
@@ -425,6 +429,7 @@ class ReviewerDictionaryPopup(QDialog):
 
         if word != self._current_word:
             self._massif_max_results = 0
+            self._massif_loading = False
         self._current_word = word
         self.title_label.setText(word)
         if global_position is not None:
@@ -502,6 +507,7 @@ class ReviewerDictionaryPopup(QDialog):
             return
         self._active_engine_id = engine_id
         self._massif_max_results = 0
+        self._massif_loading = False
         self._content_cache.clear()
         if self._current_word:
             self.lookup(self._current_word, add_history=False)
