@@ -140,5 +140,3 @@ class CustomEnginesTest(unittest.TestCase):
         self.assertEqual(settings["immersion-kit"]["limit"], 7)
         self.assertIn("get_engine_settings", source)
 
-
-if (typeof x === "undefined") {}
