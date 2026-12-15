@@ -161,12 +161,12 @@ class ReviewerDictionaryPopup(QDialog):
         self.engine_select.setToolTip("Select a custom lookup engine.")
         self.engine_select.currentIndexChanged.connect(self._on_engine_changed)
         header_layout.addWidget(self.engine_select)
-        self._refresh_engine_selector()
 
         close_button = QPushButton("×", header)
         close_button.setToolTip("Close")
         close_button.clicked.connect(self.hide)
         header_layout.addWidget(close_button)
+        self._refresh_engine_selector()
         root.addWidget(header)
 
         self.webview = AnkiWebView(self, title="ImmersionKit Reviewer Popup")
@@ -438,6 +438,8 @@ class ReviewerDictionaryPopup(QDialog):
         self.engine_select.setCurrentIndex(selected)
         self.engine_select.blockSignals(False)
         self._active_engine_id = self._engine_by_index[selected][0]
+        if hasattr(self, "engine_select"):
+            self.engine_select.setEnabled(len(self._engine_by_index) > 1)
 
     def _on_engine_changed(self, index):
         if index < 0 or index >= len(self._engine_by_index):
