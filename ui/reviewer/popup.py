@@ -13,7 +13,7 @@ from aqt.webview import AnkiWebView
 
 from ...dictionaries.rendering import render_lookup_results
 from ...dictionaries.rendering.theme import get_dictionary_theme_css
-from ...dictionaries.runtime import get_dictionary_service
+from ...dictionaries.runtime import create_dictionary_runtime
 from ...engines.registry import get_engine_registry
 from ..settings.engines import get_engine_settings, is_engine_enabled
 from ..settings.preferences import get_show_dictionary_names
@@ -24,16 +24,20 @@ class _EngineLookupWorker(QThread):
 
     completed = pyqtSignal(int, str, str, str)
 
-    def __init__(self, generation, word, engine_id, render_callback, parent=None):
+    def __init__(self, generation, word, engine_id, render_callback,
+                 profile_folder=None, parent=None):
         super().__init__(parent)
         self.generation = generation
         self.word = word
         self.engine_id = engine_id
         self.render_callback = render_callback
+        self.profile_folder = profile_folder
 
     def run(self):
         try:
-            body = self.render_callback(self.word, self.engine_id)
+            body = self.render_callback(
+                self.word, self.engine_id, self.profile_folder
+            )
         except Exception as error:
             body = "<p>Lookup failed: {}</p>".format(html.escape(str(error)))
         self.completed.emit(self.generation, self.word, self.engine_id, str(body or ""))
@@ -438,8 +442,13 @@ class ReviewerDictionaryPopup(QDialog):
                 220, lambda g=generation, w=word, e=engine_id:
                     self._show_lookup_skeleton(g, w, e)
             )
+            profile_folder = (
+                mw.pm.profileFolder()
+                if engine_id == "dictionary" and mw and mw.pm else None
+            )
             worker = _EngineLookupWorker(
-                generation, word, engine_id, self._render_active_engine_body, self
+                generation, word, engine_id, self._render_active_engine_body,
+                profile_folder, self
             )
             self._engine_worker = worker
             worker.completed.connect(self._on_lookup_completed)
@@ -530,10 +539,10 @@ class ReviewerDictionaryPopup(QDialog):
         if self._current_word:
             self.lookup(self._current_word, add_history=False)
 
-    def _render_active_engine_body(self, word, engine_id=None):
+    def _render_active_engine_body(self, word, engine_id=None, profile_folder=None):
         engine_id = engine_id or self._active_engine_id
         if engine_id == "dictionary":
-            return self._render_lookup_body(word)
+            return self._render_lookup_body(word, profile_folder)
         engine = self._engine_registry.get(engine_id)
         if engine is None or not is_engine_enabled(engine):
             return "<p>The selected lookup engine is unavailable or disabled.</p>"
@@ -546,9 +555,14 @@ class ReviewerDictionaryPopup(QDialog):
                 + html.escape(str(exc)) + "</pre>"
             )
 
-    def _render_lookup_body(self, word):
+    def _render_lookup_body(self, word, profile_folder=None):
+        db = None
         try:
-            service = get_dictionary_service()
+            # Each background lookup owns its SQLite connection. Reusing the
+            # UI thread's cached connection from QThread would violate
+            # sqlite3's thread affinity.
+            profile_folder = profile_folder or mw.pm.profileFolder()
+            db, service = create_dictionary_runtime(profile_folder)
             results = service.lookup_all(word)
             kanji_results = service.lookup_kanji(word)
             pitch_results = service.lookup_pitch_accents_all(word)
@@ -568,6 +582,9 @@ class ReviewerDictionaryPopup(QDialog):
                 "<p>Dictionary lookup failed:</p><pre>"
                 + html.escape(str(exc)) + "</pre>"
             )
+        finally:
+            if db is not None:
+                db.close()
 
     def _cache_content(self, key, body):
         self._content_cache[key] = body
