@@ -588,7 +588,7 @@ class ReviewerDictionaryPopup(QDialog):
                 "\n".join(lines) + "\n" + self._webpage_status_context()
             )
 
-        self.webview.eval(javascript, on_result)
+        self.webview.page().runJavaScript(javascript, on_result)
 
     def _on_webpage_load_finished(self, ok):
         if not self._webpage_debug_active:
