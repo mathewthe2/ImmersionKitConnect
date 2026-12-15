@@ -16,6 +16,7 @@ from aqt.qt import (
 )
 
 from .dictionaries import DictionariesTab
+from .engines import EnginesTab
 from .plugins import PluginsTab
 from .preferences import (
     apply_lookup_shortcut,
@@ -119,6 +120,9 @@ class ImmersionKitSettings(QDialog):
         self.plugins_tab = PluginsTab(self)
         self.tabs.addTab(self.plugins_tab, "Plugins")
 
+        self.engines_tab = EnginesTab(self)
+        self.tabs.addTab(self.engines_tab, "Search Engines")
+
         layout.addWidget(self.tabs)
         buttons = QHBoxLayout()
         buttons.addStretch()
@@ -135,6 +139,7 @@ class ImmersionKitSettings(QDialog):
         self._refresh_profiles()
         self._refresh_appearance_controls()
         self.dictionaries_tab.refresh()
+        self.engines_tab.refresh()
 
     def _refresh_profiles(self, selected=None):
         active = selected or get_active_profile()
@@ -174,6 +179,7 @@ class ImmersionKitSettings(QDialog):
         apply_lookup_shortcut()
         self._refresh_appearance_controls()
         self.dictionaries_tab.refresh()
+        self.engines_tab.refresh()
         popup = getattr(mw, "_immersionkitconnect_reviewer_popup", None)
         if popup is not None:
             popup._content_cache.clear()
@@ -192,6 +198,7 @@ class ImmersionKitSettings(QDialog):
         self._refresh_profiles(created)
         self._refresh_appearance_controls()
         self.dictionaries_tab.refresh()
+        self.engines_tab.refresh()
 
     def _rename_profile(self):
         old_name = self.profile_select.currentText()
@@ -232,6 +239,7 @@ class ImmersionKitSettings(QDialog):
         apply_lookup_shortcut()
         self._refresh_appearance_controls()
         self.dictionaries_tab.refresh()
+        self.engines_tab.refresh()
         popup = getattr(mw, "_immersionkitconnect_reviewer_popup", None)
         if popup is not None:
             popup._content_cache.clear()

@@ -41,3 +41,33 @@ also shown in both lookup surfaces.
 Re-importing the same archive path reuses the existing installed source instead
 of inserting a second copy. If the archive contents change, remove the existing
 source before importing it again.
+
+
+## Custom lookup engines
+
+ImmersionKit Connect supports custom lookup engines in the reviewer popup. The
+built-in **Immersion Kit** engine searches example sentences from the Immersion
+Kit API. Select an engine from the popup header; the existing **Dictionary**
+engine remains the default.
+
+Open **IK Connect Settings → Search Engines** to enable or disable engines and
+configure their engine-specific settings. Engine settings are stored inside
+the active ImmersionKit Connect settings profile. The Immersion Kit API key is
+optional; leave it blank to make requests without the `X-API-Key` header.
+Configure the result limit, category, and locale in the same tab.
+
+### Adding another engine
+
+A search engine is a trusted Python module. Place a `.py` file in either:
+
+- The add-on's `search_engines/` directory (bundled engines).
+- `<Anki profile>/immersionkitconnect/search_engines/` (user-installed engines).
+
+Each module exports an `ENGINE` dictionary and a `render(query, settings)`
+function. The metadata defines a unique engine ID, display name, description,
+and optional list of settings. Supported setting types are `text`, `password`,
+`number`, and `checkbox`. The renderer receives the search text and the
+settings dictionary and returns an HTML fragment for the popup WebView.
+
+Only install engine modules from sources you trust: Python engines run with
+the same permissions as the add-on.
