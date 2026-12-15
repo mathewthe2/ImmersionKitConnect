@@ -416,52 +416,100 @@ class ReviewerDictionaryPopup(QDialog):
         self.webpage_status.setText(message)
         self.webpage_status.show()
 
+    def _current_webpage_url(self):
+        return self.webview.url()
+
+    def _is_remote_webpage_url(self, url=None):
+        """Ignore Anki's local legacyPageData document in webpage diagnostics."""
+        url = url or self._current_webpage_url()
+        scheme = str(url.scheme() or "").lower()
+        host = str(url.host() or "").lower()
+        return (
+            scheme in ("http", "https")
+            and host not in ("", "localhost", "127.0.0.1", "::1")
+        )
+
+    def _webpage_status_context(self):
+        current_url = self._current_webpage_url().toString()
+        return "Target URL: {}\nCurrent URL: {}".format(
+            self._webpage_target_url or "(unknown)",
+            current_url or "(not available)",
+        )
+
     def _on_webpage_load_started(self):
-        if self._webpage_debug_active:
-            self._webpage_last_error = ""
+        if not self._webpage_debug_active:
+            return
+        if not self._is_remote_webpage_url():
             self._set_webpage_status(
-                "Loading: {}\nURL: {}".format(
-                    self._webpage_target_url or "(unknown)",
-                    self.webview.url().toString(),
-                )
+                "Waiting for remote navigation...\n"
+                + self._webpage_status_context()
             )
+            return
+        self._webpage_last_error = ""
+        self._set_webpage_status(
+            "Remote page load started.\n" + self._webpage_status_context()
+        )
 
     def _on_webpage_load_progress(self, progress):
-        if self._webpage_debug_active:
+        if not self._webpage_debug_active:
+            return
+        if not self._is_remote_webpage_url():
             self._set_webpage_status(
-                "Loading {}%\nURL: {}".format(
-                    progress, self.webview.url().toString()
-                )
+                "Waiting for remote navigation...\n"
+                + self._webpage_status_context()
             )
+            return
+        self._set_webpage_status(
+            "Remote page loading: {}%\n{}".format(
+                progress, self._webpage_status_context()
+            )
+        )
 
     def _on_webpage_load_finished(self, ok):
         if not self._webpage_debug_active:
             return
-        current_url = self.webview.url().toString()
+        if not self._is_remote_webpage_url():
+            self._set_webpage_status(
+                "Local Anki placeholder loaded; remote navigation has not "
+                "started.\n" + self._webpage_status_context()
+            )
+            return
         if ok:
             self._set_webpage_status(
-                "Load finished successfully.\nURL: {}".format(current_url)
+                "Remote page load finished successfully.\n"
+                + self._webpage_status_context()
             )
         else:
             self._webpage_last_error = (
-                "Qt WebEngine reported that the page failed to load. "
+                "Qt WebEngine reported that the remote page failed to load. "
                 "Check the URL, redirects, TLS/certificate errors, and "
                 "the website's network response."
             )
             self._set_webpage_status(
-                "LOAD FAILED\n{}\nURL: {}".format(
-                    self._webpage_last_error, current_url
+                "REMOTE LOAD FAILED\n{}\n{}".format(
+                    self._webpage_last_error, self._webpage_status_context()
                 )
             )
 
     def _on_webpage_url_changed(self, url):
-        if self._webpage_debug_active:
+        if not self._webpage_debug_active:
+            return
+        if self._is_remote_webpage_url(url):
             self._set_webpage_status(
-                "Navigated to: {}".format(url.toString())
+                "Remote navigation: {}\n{}".format(
+                    url.toString(), self._webpage_status_context()
+                )
+            )
+        else:
+            self._set_webpage_status(
+                "Anki local page (not the remote site). Waiting for remote "
+                "navigation...\n" + self._webpage_status_context()
             )
 
     def _on_webpage_loading_changed(self, info):
         if not self._webpage_debug_active:
+            return
+        if not self._is_remote_webpage_url():
             return
         error = getattr(info, "errorString", None)
         if callable(error):
@@ -475,9 +523,10 @@ class ReviewerDictionaryPopup(QDialog):
                 status = status()
             self._webpage_last_error = str(error)
             self._set_webpage_status(
-                "LOAD ERROR\n{}\nError domain: {}\nLoad status: {}\nURL: {}".format(
+                "REMOTE LOAD ERROR\n{}\nError domain: {}\n"
+                "Load status: {}\n{}".format(
                     error, domain or "unknown", status or "unknown",
-                    self.webview.url().toString(),
+                    self._webpage_status_context(),
                 )
             )
 
@@ -486,7 +535,10 @@ class ReviewerDictionaryPopup(QDialog):
         self._webpage_target_url = str(url)
         self._webpage_last_error = ""
         self.webpage_status.show()
-        self._set_webpage_status("Starting navigation...\nURL: {}".format(url))
+        self._set_webpage_status(
+            "Preparing remote navigation...\n"
+            + self._webpage_status_context()
+        )
 
     def _stop_webpage_debug(self):
         self._webpage_debug_active = False
