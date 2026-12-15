@@ -420,7 +420,7 @@ class ReviewerDictionaryPopup(QDialog):
         if self._webpage_debug_active:
             self._webpage_last_error = ""
             self._set_webpage_status(
-                "Loading: {}\\nURL: {}".format(
+                "Loading: {}\nURL: {}".format(
                     self._webpage_target_url or "(unknown)",
                     self.webview.url().toString(),
                 )
@@ -429,7 +429,7 @@ class ReviewerDictionaryPopup(QDialog):
     def _on_webpage_load_progress(self, progress):
         if self._webpage_debug_active:
             self._set_webpage_status(
-                "Loading {}%\\nURL: {}".format(
+                "Loading {}%\nURL: {}".format(
                     progress, self.webview.url().toString()
                 )
             )
@@ -440,7 +440,7 @@ class ReviewerDictionaryPopup(QDialog):
         current_url = self.webview.url().toString()
         if ok:
             self._set_webpage_status(
-                "Load finished successfully.\\nURL: {}".format(current_url)
+                "Load finished successfully.\nURL: {}".format(current_url)
             )
         else:
             self._webpage_last_error = (
@@ -449,7 +449,7 @@ class ReviewerDictionaryPopup(QDialog):
                 "the website's network response."
             )
             self._set_webpage_status(
-                "LOAD FAILED\\n{}\\nURL: {}".format(
+                "LOAD FAILED\n{}\nURL: {}".format(
                     self._webpage_last_error, current_url
                 )
             )
@@ -475,7 +475,7 @@ class ReviewerDictionaryPopup(QDialog):
                 status = status()
             self._webpage_last_error = str(error)
             self._set_webpage_status(
-                "LOAD ERROR\\n{}\\nError domain: {}\\nHTTP status: {}\\nURL: {}".format(
+                "LOAD ERROR\n{}\nError domain: {}\nHTTP status: {}\nURL: {}".format(
                     error, domain or "unknown", status or "unknown",
                     self.webview.url().toString(),
                 )
@@ -486,7 +486,7 @@ class ReviewerDictionaryPopup(QDialog):
         self._webpage_target_url = str(url)
         self._webpage_last_error = ""
         self.webpage_status.show()
-        self._set_webpage_status("Starting navigation...\\nURL: {}".format(url))
+        self._set_webpage_status("Starting navigation...\nURL: {}".format(url))
 
     def _stop_webpage_debug(self):
         self._webpage_debug_active = False
