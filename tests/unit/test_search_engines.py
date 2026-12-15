@@ -157,7 +157,7 @@ class SearchEnginesTest(unittest.TestCase):
         self.assertIn("猫は寝る", rendered)
         self.assertNotIn("tokens", rendered)
         self.assertIn("fmt=json", requests[0][0].full_url)
-        self.assertIn("toks=1", requests[0][0].full_url)
+        self.assertNotIn("toks=", requests[0][0].full_url)
         self.assertEqual(requests[0][1], 15)
 
     def test_massif_engine_escapes_untrusted_response_text(self):
