@@ -82,11 +82,12 @@ def render(query, settings):
     for item in examples[:limit]:
         if not isinstance(item, dict):
             continue
-        sentence = html.escape(str(item.get("sentence") or item.get("text") or ""))
-        title = html.escape(str(item.get("title") or item.get("deck") or "Immersion Kit"))
-        translation = html.escape(str(item.get("translation") or ""))
-        sound = str(item.get("sound") or "")
-        image = str(item.get("image") or "")
+        sentence = html.escape(str(item.get("sentence") or item.get("text") or item.get("content") or ""))
+        title = html.escape(str(item.get("title") or item.get("deck") or item.get("index") or "Immersion Kit"))
+        translation = html.escape(str(item.get("translation") or item.get("meaning") or ""))
+        media = item.get("media") if isinstance(item.get("media"), dict) else {}
+        sound = str(item.get("sound") or media.get("sound") or "")
+        image = str(item.get("image") or media.get("image") or "")
         media_html = ""
         if image.startswith(("https://", "http://")):
             media_html += '<img src="{}" style="max-width:100%;height:auto">'.format(html.escape(image, quote=True))
