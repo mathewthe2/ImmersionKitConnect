@@ -155,7 +155,7 @@ class SearchEnginesTest(unittest.TestCase):
         module.urlopen = fake_urlopen
         rendered = module.render("猫", {"limit": 10})
         self.assertIn("猫は寝る", rendered)
-        self.assertIn("1 tokens", rendered)
+        self.assertNotIn("tokens", rendered)
         self.assertIn("fmt=json", requests[0][0].full_url)
         self.assertIn("toks=1", requests[0][0].full_url)
         self.assertEqual(requests[0][1], 15)
@@ -248,4 +248,34 @@ class SearchEnginesTest(unittest.TestCase):
         module.urlopen = fake_urlopen
         rendered = module.render("猫", {"limit": 1}, max_results=1)
         self.assertIn("data-massif-more='1'", rendered)
+        self.assertNotIn("Show more", rendered)
         self.assertIn("maxres=1", requests[0])
+
+
+    def test_massif_offset_renders_only_new_results_without_header(self):
+        module = self._load_module(
+            PROJECT_ROOT / "search_engines" / "massif.py",
+            "massif_offset_test",
+        )
+        payload = {
+            "hits": 2,
+            "hits_limited": False,
+            "results": [
+                {"text": "猫は寝る", "highlighted_html": "<em>猫</em>は寝る"},
+                {"text": "猫がいる", "highlighted_html": "<em>猫</em>がいる"},
+            ],
+        }
+
+        class Response:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+            def read(self):
+                return json.dumps(payload, ensure_ascii=False).encode("utf-8")
+
+        module.urlopen = lambda *_args, **_kwargs: Response()
+        rendered = module.render("猫", {"limit": 1}, max_results=2, offset=1)
+        self.assertIn("猫がいる", rendered)
+        self.assertNotIn("猫は寝る", rendered)
+        self.assertNotIn("matching sentences", rendered)
