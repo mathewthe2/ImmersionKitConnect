@@ -50,7 +50,7 @@ built-in **Immersion Kit**, **YouGlish**, and **Massif** engines are available
 from the popup header; the existing **Dictionary** engine remains the default.
 
 Massif searches Japanese example sentences using its JSON search endpoint
-(`/ja/search?q=...&fmt=json&toks=1`). Results are rendered directly in the
+(`/ja/search?q=...&fmt=json`). Results are rendered directly in the
 popup, so the Massif website itself does not need to load in the embedded
 WebView. Matching keywords are highlighted, source titles link to the original
 source when available, and **Show more** fetches additional results. The
