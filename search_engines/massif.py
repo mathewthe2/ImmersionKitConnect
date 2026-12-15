@@ -174,14 +174,18 @@ def render(query, settings, max_results=None, offset=0):
             for index, item in enumerate(results[offset:], start=offset)
         ) if card
     ]
-    header = (
-        "<p><strong>{:,}</strong> matching sentences"
-        " · <a href='https://massif.la/ja/'>Massif</a></p>"
-    ).format(total_hits)
+    header = ""
+    if offset == 0:
+        header = (
+            "<p><strong>{:,}</strong> matching sentences"
+            " · <a href='https://massif.la/ja/'>Massif</a></p>"
+        ).format(total_hits)
     if not cards:
-        return header + "<p>No example sentences found for <strong>{}</strong>.</p>".format(
-            html.escape(query, quote=True)
-        )
+        if offset == 0:
+            return header + "<p>No example sentences found for <strong>{}</strong>.</p>".format(
+                html.escape(query, quote=True)
+            )
+        return ""
 
     body = header + "".join(cards)
     has_more = len(results) >= result_limit and (
