@@ -58,12 +58,13 @@ class SearchEnginesTest(unittest.TestCase):
         for name in ("ui.settings.profiles", "engines.registry", "engines.base", "engines"):
             sys.modules.pop(name, None)
 
-    def test_webpage_template_encodes_query_and_embeds_url(self):
+    def test_webpage_template_encodes_query_and_returns_url(self):
         url = "https://example.com/search?q={q}"
         rendered = self.registry_module.render_webpage_template("言葉 & test", url)
-        self.assertIn("q=%E8%A8%80%E8%91%89%20%26%20test", rendered)
-        self.assertIn("<iframe", rendered)
-        self.assertIn("Open search results in browser", rendered)
+        self.assertEqual(
+            rendered,
+            "https://example.com/search?q=%E8%A8%80%E8%91%89%20%26%20test",
+        )
 
     def test_webpage_template_rejects_missing_or_unknown_placeholders(self):
         with self.assertRaises(ValueError):
@@ -81,12 +82,7 @@ class SearchEnginesTest(unittest.TestCase):
             "https://humanum.arts.cuhk.edu.hk/Lexis/lexi-can/search.php?q=%A5%BB"
         )
         rendered = module.render("ignored query", {})
-        self.assertIn('<iframe', rendered)
-        self.assertIn('src="{}"'.format(expected_url), rendered)
-        self.assertIn(
-            '<a href="{}"'.format(expected_url),
-            rendered,
-        )
+        self.assertEqual(rendered, expected_url)
 
     def test_webpage_engines_are_saved_per_settings_profile(self):
         self.profiles.set_setting("webpage_search_engines", [{
