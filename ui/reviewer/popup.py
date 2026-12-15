@@ -9,7 +9,7 @@ from aqt.qt import (
     QApplication, QEvent, QPushButton, QTimer, QVBoxLayout, QWidget, Qt,
     QWebEngineSettings,
 )
-from aqt.webview import AnkiWebView
+from aqt.webview import AnkiWebView, AnkiWebViewKind
 
 from ...dictionaries.rendering import render_lookup_results
 from ...dictionaries.rendering.theme import get_dictionary_theme_css
@@ -170,7 +170,11 @@ class ReviewerDictionaryPopup(QDialog):
         self._refresh_engine_selector()
         root.addWidget(header)
 
-        self.webview = AnkiWebView(self, title="ImmersionKit Reviewer Popup")
+        self.webview = AnkiWebView(
+            self,
+            title="ImmersionKit Reviewer Popup",
+            kind=AnkiWebViewKind.EDITOR,
+        )
         self.webview.requiresCol = False
         root.addWidget(self.webview, 1)
 
