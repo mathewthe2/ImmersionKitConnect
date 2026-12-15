@@ -1,4 +1,4 @@
-"""Custom-engine list with compact entries and dedicated settings dialogs."""
+"""Search-engine list with compact entries and dedicated settings dialogs."""
 from aqt.qt import (
     QCheckBox, QDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
     QPushButton, QSpinBox, QVBoxLayout, QWidget,
@@ -8,8 +8,8 @@ from ...engines.registry import get_engine_registry
 from .profiles import get_setting, set_setting
 
 
-ENGINE_SETTINGS_KEY = "custom_engine_settings"
-ENGINE_ENABLED_KEY = "custom_engine_enabled"
+ENGINE_SETTINGS_KEY = "search_engine_settings"
+ENGINE_ENABLED_KEY = "search_engine_enabled"
 
 
 def get_engine_settings(engine):
