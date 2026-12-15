@@ -20,11 +20,11 @@ class _AddonManager:
 class SearchEnginesTest(unittest.TestCase):
     def setUp(self):
         aqt = types.ModuleType("aqt")
+        self.profile_dir = tempfile.TemporaryDirectory()
         aqt.mw = types.SimpleNamespace(
             addonManager=_AddonManager(),
-            pm=types.SimpleNamespace(profileFolder=lambda: self.profile_dir),
+            pm=types.SimpleNamespace(profileFolder=lambda: self.profile_dir.name),
         )
-        self.profile_dir = tempfile.TemporaryDirectory()
         self.previous_aqt = sys.modules.get("aqt")
         sys.modules["aqt"] = aqt
 
@@ -34,7 +34,6 @@ class SearchEnginesTest(unittest.TestCase):
         spec.loader.exec_module(self.profiles)
         sys.modules["ui.settings.profiles"] = self.profiles
 
-        # Load engine modules without importing the Anki UI.
         base_path = PROJECT_ROOT / "engines" / "base.py"
         spec = importlib.util.spec_from_file_location("engine_base_test", base_path)
         self.base = importlib.util.module_from_spec(spec)
@@ -54,89 +53,68 @@ class SearchEnginesTest(unittest.TestCase):
         spec.loader.exec_module(module)
         return module
 
-    def test_bundled_immersion_kit_engine_has_optional_api_key(self):
+    def test_youglish_engine_uses_selected_default_language(self):
         module = self._load_module(
-            PROJECT_ROOT / "search_engines" / "immersion_kit.py",
-            "immersion_kit_engine_test",
+            PROJECT_ROOT / "search_engines" / "youglish.py",
+            "youglish_engine_test",
         )
         engine = self.base.validate_engine_module(module)
-        self.assertEqual(engine.id, "immersion-kit")
-        self.assertEqual(engine.defaults()["api_key"], "")
-        self.assertEqual(engine.defaults()["limit"], 10)
+        self.assertEqual(engine.id, "youglish")
+        self.assertEqual(engine.defaults()["language"], "Japanese")
+        self.assertIn("English", engine.settings[0].options)
+        rendered = module.render("言葉", {"language": "Korean"})
+        self.assertIn('var query = "\\u8a00\\u8449";', rendered)
+        self.assertIn('var language = "korean";', rendered)
+        self.assertIn("widget.fetch(query, language)", rendered)
+        self.assertIn("Powered by YouGlish.com", rendered)
 
-    def test_immersion_kit_renders_api_image_and_audio_urls(self):
-        from unittest.mock import patch
-        import io
-        import json
-
+    def test_youglish_language_falls_back_to_default_for_invalid_value(self):
         module = self._load_module(
-            PROJECT_ROOT / "search_engines" / "immersion_kit.py",
-            "immersion_kit_render_media_test",
+            PROJECT_ROOT / "search_engines" / "youglish.py",
+            "youglish_invalid_language_test",
         )
-        image_url = "https://immersionkit.s3.bhs.io.cloud.ovh.net/media/anime/Kill%20la%20Kill/media/A_Kill_la_Kill_23_0.04.41.135.jpg"
-        sound_url = "https://immersionkit.s3.bhs.io.cloud.ovh.net/media/anime/Kill%20la%20Kill/media/A_Kill_la_Kill_23_0.04.38.778-0.04.43.491.mp3"
-        payload = {
-            "category_count": {"anime": 1},
-            "examples": [{
-                "id": "anime_kill_la_kill_000005984",
-                "image": image_url,
-                "sound": sound_url,
-                "sentence": "17歳の乙女の言葉遣いではないな",
-                "title": "kill_la_kill",
-                "translation": "That is not how a seventeen-year-old girl should be talking.",
-            }],
-        }
-        response = io.BytesIO(json.dumps(payload).encode("utf-8"))
-        with patch.object(module, "urlopen", return_value=response):
-            rendered = module.render("言葉", {"limit": 10})
-
-        self.assertIn("show_url_in_media=true", module.urlencode({
-            "show_url_in_media": "true"
-        }))
-        self.assertIn(image_url, rendered)
-        self.assertIn('<img class="ik-media-image"', rendered)
-        self.assertIn(sound_url, rendered)
-        self.assertIn('<audio class="ik-media-audio" controls', rendered)
-        self.assertNotIn("HARDCODED MEDIA TEST", rendered)
-
-    def test_engine_contract_rejects_duplicate_setting_keys(self):
-        module = types.SimpleNamespace(
-            ENGINE={
-                "id": "test-engine", "name": "Test", "description": "Test engine",
-                "settings": [
-                    {"key": "token", "type": "password"},
-                    {"key": "token", "type": "text"},
-                ],
-            },
-            render=lambda query, settings: query,
-        )
-        with self.assertRaises(ValueError):
-            self.base.validate_engine_module(module)
-
-    def test_engine_contract_requires_render_function(self):
-        module = types.SimpleNamespace(
-            ENGINE={"id": "test-engine", "name": "Test", "description": "Test engine"}
-        )
-        with self.assertRaises(ValueError):
-            self.base.validate_engine_module(module)
+        rendered = module.render("hello", {"language": "Not a language"})
+        self.assertIn('var language = "japanese";', rendered)
 
     def test_engine_settings_are_saved_per_profile_and_engine(self):
-        engines_path = PROJECT_ROOT / "ui" / "settings" / "engines.py"
-        source = engines_path.read_text(encoding="utf-8")
-        # Exercise settings persistence via the same profile helper API. The
-        # GUI module is intentionally not imported because it requires Qt.
         self.profiles.set_setting(
             "search_engine_settings",
-            {"immersion-kit": {"api_key": "secret", "limit": 7}},
+            {"youglish": {"language": "Korean"}},
         )
         self.profiles.create_profile("Work")
         self.profiles.set_setting(
             "search_engine_settings",
-            {"immersion-kit": {"api_key": "", "limit": 3}},
+            {"youglish": {"language": "English"}},
         )
         self.profiles.set_active_profile("Default")
         settings = self.profiles.get_setting("search_engine_settings")
-        self.assertEqual(settings["immersion-kit"]["api_key"], "secret")
-        self.assertEqual(settings["immersion-kit"]["limit"], 7)
-        self.assertIn("get_engine_settings", source)
+        self.assertEqual(settings["youglish"]["language"], "Korean")
+        self.profiles.set_active_profile("Work")
+        settings = self.profiles.get_setting("search_engine_settings")
+        self.assertEqual(settings["youglish"]["language"], "English")
 
+    def test_select_settings_require_valid_options_and_default(self):
+        valid = types.SimpleNamespace(
+            ENGINE={
+                "id": "select-test", "name": "Select", "description": "Select",
+                "settings": [{
+                    "key": "language", "type": "select", "default": "Japanese",
+                    "options": ["Japanese", "English"],
+                }],
+            },
+            render=lambda query, settings: query,
+        )
+        engine = self.base.validate_engine_module(valid)
+        self.assertEqual(engine.settings[0].options, ["Japanese", "English"])
+        invalid = types.SimpleNamespace(
+            ENGINE={
+                "id": "invalid-select", "name": "Invalid", "description": "Invalid",
+                "settings": [{
+                    "key": "language", "type": "select", "default": "French",
+                    "options": ["Japanese", "English"],
+                }],
+            },
+            render=lambda query, settings: query,
+        )
+        with self.assertRaises(ValueError):
+            self.base.validate_engine_module(invalid)

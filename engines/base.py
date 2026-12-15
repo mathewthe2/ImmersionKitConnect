@@ -1,4 +1,4 @@
-"""Minimal contract implemented by custom lookup engines."""
+"""Minimal contract implemented by search engines."""
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
@@ -7,9 +7,10 @@ from typing import Any, Dict, List, Optional
 class Setting:
     key: str
     label: str
-    kind: str = "text"  # text, password, checkbox, number
+    kind: str = "text"  # text, password, checkbox, number, select
     default: Any = ""
     description: str = ""
+    options: List[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -53,15 +54,25 @@ def validate_engine_module(module):
         kind = item.get("type", "text")
         if not isinstance(key, str) or not key.strip() or key in seen:
             raise ValueError("Engine setting keys must be unique non-empty strings.")
-        if kind not in ("text", "password", "checkbox", "number"):
+        if kind not in ("text", "password", "checkbox", "number", "select"):
             raise ValueError("Unsupported engine setting type: {}".format(kind))
+        options = item.get("options", [])
+        if kind == "select" and (
+            not isinstance(options, list) or not options
+            or any(not isinstance(option, str) for option in options)
+        ):
+            raise ValueError("Select settings require a non-empty list of string options.")
+        default = item.get("default", False if kind == "checkbox" else "")
+        if kind == "select" and default not in options:
+            raise ValueError("Select setting default must be one of its options.")
         seen.add(key)
         settings.append(Setting(
             key=key,
             label=str(item.get("label") or key),
             kind=kind,
-            default=item.get("default", False if kind == "checkbox" else ""),
+            default=default,
             description=str(item.get("description") or ""),
+            options=list(options),
         ))
     if not callable(getattr(module, "render", None)):
         raise ValueError("Search engine module must define render(query, settings).")

@@ -1,6 +1,6 @@
 """Search-engine list with compact entries and dedicated settings dialogs."""
 from aqt.qt import (
-    QCheckBox, QDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
+    QCheckBox, QComboBox, QDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
     QPushButton, QSpinBox, QVBoxLayout, QWidget,
 )
 
@@ -79,6 +79,16 @@ class EngineSettingsDialog(QDialog):
                 widget.valueChanged.connect(
                     lambda value, e=engine, k=setting.key:
                         set_engine_setting(e.id, k, int(value))
+                )
+            elif setting.kind == "select":
+                widget = QComboBox(self)
+                widget.addItems(setting.options)
+                selected = str(values.get(setting.key, setting.default))
+                index = widget.findText(selected)
+                widget.setCurrentIndex(index if index >= 0 else 0)
+                widget.currentTextChanged.connect(
+                    lambda value, e=engine, k=setting.key:
+                        set_engine_setting(e.id, k, value)
                 )
             else:
                 widget = QLineEdit(self)
@@ -159,7 +169,6 @@ class EnginesTab(QWidget):
         self.root.addStretch()
 
     def _open_settings(self, engine):
-        # Keep a strong reference for the full lifetime of the modal dialog.
         self._settings_dialog = EngineSettingsDialog(engine, self)
         self._settings_dialog.exec()
         self._settings_dialog = None
