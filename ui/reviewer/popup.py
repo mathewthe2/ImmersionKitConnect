@@ -204,48 +204,65 @@ class ReviewerDictionaryPopup(QDialog):
         # again after the new owner has been assigned.
         self.setParent(parent, self._popup_window_flags)
 
-    def eventFilter(self, watched, event):
-        if self.isVisible() and event.type() == QEvent.Type.KeyPress:
-            # Showing the tool window can move keyboard focus away from the
-            # reviewer WebView while leaving its text selection highlighted.
-            # Route Cmd+C (macOS) / Ctrl+C (Windows and Linux) to that
-            # selection, but leave normal copying inside the dictionary popup
-            # to Qt/WebEngine.
-            if (
-                event.key() == Qt.Key.Key_C
-                and event.modifiers() & (
-                    Qt.KeyboardModifier.ControlModifier
-                    | Qt.KeyboardModifier.MetaModifier
-                )
-                and not _safe_selected_text(self.webview)
-            ):
-                selected_text = ""
-                lookup_webviews = getattr(
-                    mw, "_immersionkitconnect_lookup_webviews", ()
-                )
-                stale_webviews = []
-                for webview in tuple(lookup_webviews):
-                    try:
-                        selected_text = str(webview.selectedText() or "")
-                    except RuntimeError:
-                        # Browser preview/reviewer WebViews can be destroyed
-                        # while the popup remains alive. Do not let a stale
-                        # PyQt wrapper break the application's event filter.
-                        stale_webviews.append(webview)
-                        continue
-                    if selected_text:
-                        break
-
-                if stale_webviews:
-                    mw._immersionkitconnect_lookup_webviews = [
-                        webview for webview in lookup_webviews
-                        if not any(webview is stale for stale in stale_webviews)
-                    ]
-
+    def _copy_selected_text(self):
+        """Copy popup text first, then the selection in the originating card."""
+        selected_text = _safe_selected_text(self.webview)
+        if not selected_text:
+            selected_text = ""
+            lookup_webviews = getattr(
+                mw, "_immersionkitconnect_lookup_webviews", ()
+            )
+            stale_webviews = []
+            for webview in tuple(lookup_webviews):
+                try:
+                    selected_text = str(webview.selectedText() or "")
+                except RuntimeError:
+                    # Browser preview/reviewer WebViews can be destroyed
+                    # while the popup remains alive. Ignore stale wrappers.
+                    stale_webviews.append(webview)
+                    continue
                 if selected_text:
-                    QApplication.clipboard().setText(selected_text)
-                    event.accept()
-                    return True
+                    break
+
+            if stale_webviews:
+                mw._immersionkitconnect_lookup_webviews = [
+                    webview for webview in lookup_webviews
+                    if not any(webview is stale for stale in stale_webviews)
+                ]
+
+        if not selected_text:
+            return False
+
+        QApplication.clipboard().setText(selected_text)
+        return True
+
+    def keyPressEvent(self, event):
+        """Handle copy even when the popup's non-activating WebView has focus."""
+        if (
+            event.key() == Qt.Key.Key_C
+            and event.modifiers() & (
+                Qt.KeyboardModifier.ControlModifier
+                | Qt.KeyboardModifier.MetaModifier
+            )
+            and self._copy_selected_text()
+        ):
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def eventFilter(self, watched, event):
+        if (
+            self.isVisible()
+            and event.type() == QEvent.Type.KeyPress
+            and event.key() == Qt.Key.Key_C
+            and event.modifiers() & (
+                Qt.KeyboardModifier.ControlModifier
+                | Qt.KeyboardModifier.MetaModifier
+            )
+            and self._copy_selected_text()
+        ):
+            event.accept()
+            return True
 
         if (
             self.isVisible()

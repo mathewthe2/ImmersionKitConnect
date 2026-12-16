@@ -89,6 +89,14 @@ class ReviewerPopupNavigationTest(unittest.TestCase):
         self.assertIn("stale_webviews.append(webview)", self.popup_source)
         self.assertIn("if stale_webviews:", self.popup_source)
 
+    def test_copy_shortcut_handles_popup_and_originating_card_selection(self):
+        self.assertIn("def _copy_selected_text(self):", self.popup_source)
+        self.assertIn("_safe_selected_text(self.webview)", self.popup_source)
+        self.assertIn("def keyPressEvent(self, event):", self.popup_source)
+        self.assertIn("self._copy_selected_text()", self.popup_source)
+        self.assertIn("Qt.KeyboardModifier.MetaModifier", self.popup_source)
+        self.assertIn("QApplication.clipboard().setText(selected_text)", self.popup_source)
+
 
 
     def test_massif_show_more_button_is_forwarded_to_popup(self):
