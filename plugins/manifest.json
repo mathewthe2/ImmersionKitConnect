@@ -11,6 +11,17 @@
       "enabled_by_default": true,
       "homepage": "https://github.com/ianki/MecabUnidic",
       "notes": "Only the support directory is extracted to ImmersionKitConnect's data directory; no separate Anki add-on is installed."
+    },
+    {
+      "id": "kanji-map",
+      "name": "Kanji Map",
+      "version": "6.3.1",
+      "description": "Offline Kanji Map: kanji details, radical, examples, and interactive 2D/3D graph.",
+      "source_url": "https://github.com/mathewthe2/the-kanji-map/releases/latest/download/kanji-map.zip",
+      "package_type": "managed_static",
+      "enabled_by_default": true,
+      "homepage": "https://github.com/mathewthe2/the-kanji-map",
+      "notes": "Downloaded and stored inside the active Anki profile. Does not use the hosted website."
     }
   ]
 }
