@@ -112,7 +112,7 @@ def _validate_plugin(plugin):
         for key in required
     ):
         raise ValueError("Invalid plugin entry in manifest.")
-    if plugin["package_type"] not in ("ankiaddon", "zip", "file", "managed_mecab"):
+    if plugin["package_type"] not in ("ankiaddon", "zip", "file", "managed_mecab", "managed_static"):
         raise ValueError("Unsupported plugin package type.")
     if not plugin["source_url"].startswith("https://"):
         raise ValueError("Plugin URLs must use HTTPS.")
