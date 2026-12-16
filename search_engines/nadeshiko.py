@@ -17,7 +17,7 @@ ENGINE = {
             "label": "API key",
             "type": "password",
             "default": "",
-            "description": "Required by Nadeshiko's public API. Create a key on the Nadeshiko developer page.",
+            "description": "Optional. Without a key, searches use Nadeshiko's public website proxy.",
         },
         {
             "key": "limit",
@@ -29,6 +29,7 @@ ENGINE = {
     ],
 }
 
+PUBLIC_SEARCH_URL = "https://nadeshiko.co/v1/search"
 API_URL = "https://api.nadeshiko.co/v1/search"
 TIMEOUT_SECONDS = 15
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
@@ -129,15 +130,18 @@ def _fetch(query, api_key, take):
         "take": max(1, min(50, int(take))),
         "include": ["media"],
     }
+    request_headers = {
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+        "User-Agent": "ImmersionKitConnect/1.0",
+    }
+    if api_key:
+        request_headers["Authorization"] = "Bearer {}".format(api_key)
+
     request = Request(
-        API_URL,
+        API_URL if api_key else PUBLIC_SEARCH_URL,
         data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
-        headers={
-            "Accept": "application/json",
-            "Content-Type": "application/json",
-            "Authorization": "Bearer {}".format(api_key),
-            "User-Agent": "ImmersionKitConnect/1.0",
-        },
+        headers=request_headers,
         method="POST",
     )
     try:
@@ -182,14 +186,7 @@ def render(query, settings):
 
     values = dict(settings or {})
     api_key = str(values.get("api_key") or "").strip()
-    if not api_key:
-        return (
-            "<p>Nadeshiko requires an API key to search.</p>"
-            "<p>Open <strong>Settings → Search Engines → Nadeshiko → Settings</strong> "
-            "to add your key.</p>"
-            "<p><a href='https://nadeshiko.co/docs/api/index.html' "
-            "target='_blank' rel='noopener noreferrer'>Nadeshiko API documentation</a></p>"
-        )
+
 
     try:
         take = max(1, min(50, int(values.get("limit", 10))))
