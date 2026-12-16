@@ -139,7 +139,6 @@ class ImmersionKitSettings(QDialog):
         self._refresh_profiles()
         self._refresh_appearance_controls()
         self.dictionaries_tab.refresh()
-        self.engines_tab.refresh()
 
     def _refresh_profiles(self, selected=None):
         active = selected or get_active_profile()
