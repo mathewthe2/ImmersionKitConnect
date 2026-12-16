@@ -8,7 +8,7 @@ from pathlib import Path
 from aqt import mw
 from aqt.qt import (
     QDialog, QFrame, QHBoxLayout, QLabel, QPoint, QComboBox,
-    QApplication, QEvent, QPushButton, QTimer, QVBoxLayout, QWidget, Qt,
+    QApplication, QEvent, QPushButton, QTimer, QVBoxLayout, QWidget, Qt, QWebEngineSettings,
 )
 from aqt.webview import AnkiWebView
 
@@ -176,6 +176,13 @@ class ReviewerDictionaryPopup(QDialog):
 
         self.webview = AnkiWebView(self, title="ImmersionKit Reviewer Popup")
         self.webview.requiresCol = False
+        # The offline Kanji Map is served from a loopback HTTP server so its
+        # root-relative Next.js assets work. Permit this embedded local content
+        # to reach that loopback origin in Qt WebEngine.
+        self.webview.page().settings().setAttribute(
+            QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls,
+            True,
+        )
         root.addWidget(self.webview, 1)
 
         self.webview.setHtml(self._document(
