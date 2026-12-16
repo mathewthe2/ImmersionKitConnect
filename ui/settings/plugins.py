@@ -141,9 +141,19 @@ def _installed_managed_static(plugin):
     except (OSError, ValueError):
         return False
     return (
-        state.get("version") == plugin.get("version")
+        bool(state.get("version"))
         and (target / "index.html").is_file()
     )
+
+
+def _managed_static_update_available(plugin):
+    if not _installed_managed_static(plugin):
+        return False
+    try:
+        state = json.loads(_managed_static_state_path(plugin).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return str(state.get("version", "")) != str(plugin.get("version", ""))
 
 
 def _install_managed_static(plugin, progress):
@@ -527,17 +537,39 @@ class PluginsTab(QWidget):
                 row, 3, QTableWidgetItem("Installed" if installed else "Not installed")
             )
             managed = plugin.get("package_type") in ("managed_mecab", "managed_static")
-            action = QPushButton(
-                "Remove" if installed and managed else ("Installed" if installed else "Install"),
-                self.table,
-            )
-            action.setEnabled((installed and managed) or not installed)
-            action.clicked.connect(
-                (lambda checked=False, item=plugin: self.remove_plugin(item))
-                if installed and managed
-                else (lambda checked=False, item=plugin: self.install_plugin(item))
-            )
-            self.table.setCellWidget(row, 4, action)
+            if plugin.get("package_type") == "managed_static" and installed:
+                actions = QWidget(self.table)
+                actions_layout = QHBoxLayout(actions)
+                actions_layout.setContentsMargins(2, 0, 2, 0)
+                update_button = QPushButton(
+                    "Update" if _managed_static_update_available(plugin) else "Reinstall",
+                    actions,
+                )
+                update_button.setToolTip(
+                    "Download and install version {}.".format(plugin.get("version", ""))
+                )
+                update_button.clicked.connect(
+                    lambda checked=False, item=plugin: self.install_plugin(item)
+                )
+                remove_button = QPushButton("Uninstall", actions)
+                remove_button.clicked.connect(
+                    lambda checked=False, item=plugin: self.remove_plugin(item)
+                )
+                actions_layout.addWidget(update_button)
+                actions_layout.addWidget(remove_button)
+                self.table.setCellWidget(row, 4, actions)
+            else:
+                action = QPushButton(
+                    "Remove" if installed and managed else ("Installed" if installed else "Install"),
+                    self.table,
+                )
+                action.setEnabled((installed and managed) or not installed)
+                action.clicked.connect(
+                    (lambda checked=False, item=plugin: self.remove_plugin(item))
+                    if installed and managed
+                    else (lambda checked=False, item=plugin: self.install_plugin(item))
+                )
+                self.table.setCellWidget(row, 4, action)
         self.table.resizeColumnsToContents()
         self.status_label.setText(
             "{} plugin(s) available".format(len(self._plugins))
