@@ -82,12 +82,12 @@ def render(query, settings):
     from aqt import mw
     import json
 
-    root = (
-        Path(mw.pm.profileFolder())
-        / "immersionkitconnect"
-        / "search_engines"
-        / "kanji-map"
-    )
+    profile_data = Path(mw.pm.profileFolder()) / "immersionkitconnect"
+    root = profile_data / "search_engines" / "kanji-map"
+    legacy_root = profile_data / "plugins" / "kanji-map"
+    if not root.exists() and legacy_root.is_dir():
+        root.parent.mkdir(parents=True, exist_ok=True)
+        legacy_root.rename(root)
     try:
         state = json.loads((root / "install.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
