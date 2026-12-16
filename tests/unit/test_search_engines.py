@@ -194,7 +194,7 @@ class SearchEnginesTest(unittest.TestCase):
             },
         })
         self.assertNotIn("<script>", rendered)
-        self.assertNotIn("onerror=alert(1)", rendered)
+        self.assertNotIn("<img", rendered)
         self.assertNotIn("javascript:", rendered)
         self.assertNotIn("data:text/html", rendered)
         self.assertNotIn("<audio controls", rendered)
