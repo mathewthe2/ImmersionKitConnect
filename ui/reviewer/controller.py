@@ -40,6 +40,15 @@ def _reviewer_webview_will_set_content(web_content, context):
 
 
 def _handle_js_message(handled, message, context):
+    if message == "immersionkitconnect:massif-more":
+        def load_more():
+            popup = getattr(mw, "_immersionkitconnect_reviewer_popup", None)
+            if popup is not None and popup.isVisible():
+                popup.load_more_massif()
+
+        QTimer.singleShot(0, load_more)
+        return (True, None)
+
     popup_prefix = "immersionkitconnect:popup-lookup:"
     if isinstance(message, str) and message.startswith(popup_prefix):
         word = unquote(message[len(popup_prefix):]).strip()

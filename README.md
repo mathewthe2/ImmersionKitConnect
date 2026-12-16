@@ -46,9 +46,16 @@ source before importing it again.
 ## Custom lookup engines
 
 ImmersionKit Connect supports custom lookup engines in the reviewer popup. The
-built-in **Immersion Kit** engine searches example sentences from the Immersion
-Kit API. Select an engine from the popup header; the existing **Dictionary**
-engine remains the default.
+built-in **Immersion Kit**, **YouGlish**, and **Massif** engines are available
+from the popup header; the existing **Dictionary** engine remains the default.
+
+Massif searches Japanese example sentences using its JSON search endpoint
+(`/ja/search?q=...&fmt=json`). Results are rendered directly in the
+popup, so the Massif website itself does not need to load in the embedded
+WebView. Matching keywords are highlighted, source titles link to the original
+source when available, and **Show more** fetches additional results. The
+number of results loaded per batch can be configured in
+**IK Connect Settings → Search Engines → Massif → Settings**.
 
 Open **IK Connect Settings → Search Engines** to enable or disable engines and
 configure their engine-specific settings. Engine settings are stored inside
@@ -66,8 +73,8 @@ A search engine is a trusted Python module. Place a `.py` file in either:
 Each module exports an `ENGINE` dictionary and a `render(query, settings)`
 function. The metadata defines a unique engine ID, display name, description,
 and optional list of settings. Supported setting types are `text`, `password`,
-`number`, and `checkbox`. The renderer receives the search text and the
+`number`, `checkbox`, and `select`. The renderer receives the search text and the
 settings dictionary and returns an HTML fragment for the popup WebView.
 
-Only install engine modules from sources you trust: Python engines run with
-the same permissions as the add-on.
+Only install engine modules from sources you trust: Python engines run with the
+same permissions as the add-on.

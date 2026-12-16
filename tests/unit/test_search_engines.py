@@ -1,3 +1,4 @@
+import json
 import importlib.util
 import sys
 import tempfile
@@ -118,3 +119,163 @@ class SearchEnginesTest(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             self.base.validate_engine_module(invalid)
+
+
+    def test_massif_engine_uses_documented_json_endpoint(self):
+        module = self._load_module(
+            PROJECT_ROOT / "search_engines" / "massif.py",
+            "massif_engine_test",
+        )
+        engine = self.base.validate_engine_module(module)
+        self.assertEqual(engine.id, "massif")
+        self.assertEqual(engine.defaults()["limit"], 10)
+
+        requests = []
+
+        class Response:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+            def read(self):
+                payload = {
+                    "results": [{
+                        "text": "猫は寝る",
+                        "highlighted_html": "<mark>猫</mark>は寝る",
+                        "tokens": [[{"t": "猫", "b": 0, "e": 1}]],
+                    }]
+                }
+                return json.dumps(payload, ensure_ascii=False).encode("utf-8")
+
+        def fake_urlopen(request, timeout):
+            requests.append((request, timeout))
+            return Response()
+
+        import json
+        module.urlopen = fake_urlopen
+        rendered = module.render("猫", {"limit": 10})
+        self.assertIn("猫は寝る", rendered)
+        self.assertNotIn("tokens", rendered)
+        self.assertIn("fmt=json", requests[0][0].full_url)
+        self.assertNotIn("toks=", requests[0][0].full_url)
+        self.assertEqual(requests[0][1], 15)
+
+    def test_massif_engine_escapes_untrusted_response_text(self):
+        module = self._load_module(
+            PROJECT_ROOT / "search_engines" / "massif.py",
+            "massif_escape_test",
+        )
+
+        class Response:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+            def read(self):
+                return b'{"results":[{"text":"<script>alert(1)</script>"}]}'
+
+        module.urlopen = lambda *_args, **_kwargs: Response()
+        rendered = module.render("test", {})
+        self.assertNotIn("<script>", rendered)
+        self.assertIn("&lt;script&gt;", rendered)
+
+
+    def test_massif_highlights_query_and_displays_source(self):
+        module = self._load_module(
+            PROJECT_ROOT / "search_engines" / "massif.py",
+            "massif_highlight_source_test",
+        )
+        payload = {
+            "hits": 42,
+            "hits_limited": False,
+            "results": [{
+                "text": "猫は寝る",
+                "highlighted_html": "<em>猫</em>は寝る",
+                "sample_source": {
+                    "title": "Example Book",
+                    "publish_date": "2024",
+                    "url": "https://example.com/book",
+                },
+                "source_count": 3,
+            }],
+        }
+
+        class Response:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+            def read(self):
+                return json.dumps(payload, ensure_ascii=False).encode("utf-8")
+
+        module.urlopen = lambda *_args, **_kwargs: Response()
+        rendered = module.render("猫", {"limit": 10})
+        self.assertIn("<mark ", rendered)
+        self.assertIn(">猫</mark>は寝る", rendered)
+        self.assertIn("Example Book", rendered)
+        self.assertIn("https://example.com/book", rendered)
+        self.assertIn("2024", rendered)
+        self.assertIn("3 occurrences", rendered)
+
+    def test_massif_pagination_requests_more_and_shows_button(self):
+        module = self._load_module(
+            PROJECT_ROOT / "search_engines" / "massif.py",
+            "massif_pagination_test",
+        )
+        requests = []
+        payload = {
+            "hits": 25,
+            "hits_limited": False,
+            "results": [{
+                "text": "猫は寝る",
+                "highlighted_html": "<em>猫</em>は寝る",
+                "sample_source": {"title": "Example"},
+            }],
+        }
+
+        class Response:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+            def read(self):
+                return json.dumps(payload, ensure_ascii=False).encode("utf-8")
+
+        def fake_urlopen(request, timeout):
+            requests.append(request.full_url)
+            return Response()
+
+        module.urlopen = fake_urlopen
+        rendered = module.render("猫", {"limit": 1}, max_results=1)
+        self.assertIn("data-massif-more='1'", rendered)
+        self.assertNotIn("Show more", rendered)
+        self.assertIn("maxres=1", requests[0])
+
+
+    def test_massif_offset_renders_only_new_results_without_header(self):
+        module = self._load_module(
+            PROJECT_ROOT / "search_engines" / "massif.py",
+            "massif_offset_test",
+        )
+        payload = {
+            "hits": 2,
+            "hits_limited": False,
+            "results": [
+                {"text": "猫は寝る", "highlighted_html": "<em>猫</em>は寝る"},
+                {"text": "猫がいる", "highlighted_html": "<em>猫</em>がいる"},
+            ],
+        }
+
+        class Response:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+            def read(self):
+                return json.dumps(payload, ensure_ascii=False).encode("utf-8")
+
+        module.urlopen = lambda *_args, **_kwargs: Response()
+        rendered = module.render("猫", {"limit": 1}, max_results=2, offset=1)
+        self.assertIn(">猫</mark>がいる", rendered)
+        self.assertNotIn(">猫</mark>は寝る", rendered)
+        self.assertNotIn("matching sentences", rendered)

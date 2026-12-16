@@ -89,6 +89,20 @@ class ReviewerPopupNavigationTest(unittest.TestCase):
         self.assertIn("stale_webviews.append(webview)", self.popup_source)
         self.assertIn("if stale_webviews:", self.popup_source)
 
+
+
+    def test_massif_show_more_button_is_forwarded_to_popup(self):
+        self.assertIn("data-massif-more", self.popup_source)
+        self.assertIn("immersionkitconnect:massif-more", self.popup_source)
+        self.assertIn("def load_more_massif(self):", self.popup_source)
+        self.assertIn("max_results=next_limit", self.popup_source)
+        self.assertIn("offset=current_limit", self.popup_source)
+        self.assertIn("IntersectionObserver", self.popup_source)
+        self.assertIn("__ikAppendMassifResults", self.popup_source)
+        self.assertIn("self.webview.page().runJavaScript(", self.popup_source)
+        self.assertIn("immersionkitconnect:massif-more", self.controller_source)
+        self.assertIn("popup.load_more_massif()", self.controller_source)
+
     def test_controller_handles_popup_lookup_messages(self):
         self.assertIn(
             "immersionkitconnect:popup-lookup:",
