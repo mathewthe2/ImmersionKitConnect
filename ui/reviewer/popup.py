@@ -162,12 +162,6 @@ class ReviewerDictionaryPopup(QDialog):
         self.title_label.setObjectName("ik-popup-title")
         header_layout.addWidget(self.title_label, 1)
 
-        # When Kanji Map is active the native navigation controls are hidden,
-        # but keep the selector at its normal compact, right-aligned position.
-        # Without this stretch, QComboBox expands to fill the entire header.
-        self.engine_selector_spacer = QWidget(header)
-        header_layout.addWidget(self.engine_selector_spacer, 1)
-
         self.engine_select = QComboBox(header)
         self.engine_select.setToolTip("Select a custom lookup engine.")
         self.engine_select.setSizeAdjustPolicy(
@@ -180,13 +174,6 @@ class ReviewerDictionaryPopup(QDialog):
         self.close_button.setToolTip("Close")
         self.close_button.clicked.connect(self.hide)
         header_layout.addWidget(self.close_button)
-        self._refresh_engine_selector()
-        self.header = header
-        # Capture the full native header geometry while all standard controls
-        # are still visible. Kanji Map hides navigation controls, but that must
-        # not make Qt shrink the header or move the embedded page upward.
-        header.setFixedHeight(header.sizeHint().height())
-        self._update_engine_header_visibility()
         root.addWidget(header)
 
         self.webview = AnkiWebView(self, title="ImmersionKit Reviewer Popup")
@@ -524,14 +511,12 @@ class ReviewerDictionaryPopup(QDialog):
             self.engine_select.setEnabled(len(self._engine_by_index) > 1)
 
     def _update_engine_header_visibility(self):
-        """Hide popup navigation for Kanji Map but keep the engine selector usable."""
-        show_navigation = self._active_engine_id != "kanji-map"
-        self.back_button.setVisible(show_navigation)
-        self.forward_button.setVisible(show_navigation)
-        self.title_label.setVisible(show_navigation)
-        self.close_button.setVisible(show_navigation)
-        self.engine_selector_spacer.setVisible(not show_navigation)
+        """Keep the same native popup header for every lookup engine."""
+        self.back_button.setVisible(True)
+        self.forward_button.setVisible(True)
+        self.title_label.setVisible(True)
         self.engine_select.setVisible(True)
+        self.close_button.setVisible(True)
 
     def _on_engine_changed(self, index):
         if index < 0 or index >= len(self._engine_by_index):
