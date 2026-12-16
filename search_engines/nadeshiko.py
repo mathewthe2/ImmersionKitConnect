@@ -61,7 +61,6 @@ def _render_segment(segment):
     image_url = _safe_media_url(urls.get("imageUrl"))
     audio_url = _safe_media_url(urls.get("audioUrl"))
     video_url = _safe_media_url(urls.get("videoUrl"))
-    media = (payload_media := None)
 
     media_name = _escape(segment.get("mediaPublicId") or "Nadeshiko")
     episode = segment.get("episode")
@@ -186,9 +185,8 @@ def render(query, settings):
     if not api_key:
         return (
             "<p>Nadeshiko requires an API key to search.</p>"
-            "<p>Open <strong>Tools → Add-ons → ImmersionKitConnect → "
-            "Config</strong> is not needed; use <strong>Settings → Search Engines "
-            "→ Nadeshiko → Settings</strong> to add your key.</p>"
+            "<p>Open <strong>Settings → Search Engines → Nadeshiko → Settings</strong> "
+            "to add your key.</p>"
             "<p><a href='https://nadeshiko.co/docs/api/index.html' "
             "target='_blank' rel='noopener noreferrer'>Nadeshiko API documentation</a></p>"
         )
