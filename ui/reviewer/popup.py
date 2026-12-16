@@ -182,6 +182,10 @@ class ReviewerDictionaryPopup(QDialog):
         header_layout.addWidget(self.close_button)
         self._refresh_engine_selector()
         self.header = header
+        # Capture the full native header geometry while all standard controls
+        # are still visible. Kanji Map hides navigation controls, but that must
+        # not make Qt shrink the header or move the embedded page upward.
+        header.setFixedHeight(header.sizeHint().height())
         self._update_engine_header_visibility()
         root.addWidget(header)
 
