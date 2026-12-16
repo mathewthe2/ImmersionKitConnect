@@ -172,6 +172,8 @@ class ReviewerDictionaryPopup(QDialog):
         close_button.clicked.connect(self.hide)
         header_layout.addWidget(close_button)
         self._refresh_engine_selector()
+        self.header = header
+        self._update_engine_header_visibility()
         root.addWidget(header)
 
         self.webview = AnkiWebView(self, title="ImmersionKit Reviewer Popup")
@@ -508,6 +510,10 @@ class ReviewerDictionaryPopup(QDialog):
         if hasattr(self, "engine_select"):
             self.engine_select.setEnabled(len(self._engine_by_index) > 1)
 
+    def _update_engine_header_visibility(self):
+        """Hide the native controls for Kanji Map, which has its own navigation."""
+        self.header.setVisible(self._active_engine_id != "kanji-map")
+
     def _on_engine_changed(self, index):
         if index < 0 or index >= len(self._engine_by_index):
             return
@@ -515,6 +521,7 @@ class ReviewerDictionaryPopup(QDialog):
         if engine_id == self._active_engine_id:
             return
         self._active_engine_id = engine_id
+        self._update_engine_header_visibility()
         self._massif_max_results = 0
         self._massif_loading = False
         self._content_cache.clear()
