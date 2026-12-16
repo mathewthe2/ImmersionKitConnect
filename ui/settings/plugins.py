@@ -113,7 +113,7 @@ def _validate_plugin(plugin):
         for key in required
     ):
         raise ValueError("Invalid plugin entry in manifest.")
-    if plugin["package_type"] not in ("ankiaddon", "zip", "file", "managed_mecab", "managed_static"):
+    if plugin["package_type"] not in ("ankiaddon", "zip", "file", "managed_mecab"):
         raise ValueError("Unsupported plugin package type.")
     if not plugin["source_url"].startswith("https://"):
         raise ValueError("Plugin URLs must use HTTPS.")
@@ -291,8 +291,6 @@ def _plugin_state_path():
     return _managed_mecab_dir() / 'install.json'
 
 def _installed_plugin(plugin):
-    if plugin.get("package_type") == "managed_static":
-        return _installed_managed_static(plugin)
     if plugin.get('package_type') == 'managed_mecab':
         support = _managed_mecab_dir() / 'support'
         required = ('dicrc', 'mecabrc', 'sys.dic', 'unk.dic', 'matrix.bin', 'char.bin', 'model.bin')
@@ -305,14 +303,6 @@ def _installed_plugin(plugin):
     return bool(addon_id and addon_id in mw.addonManager.allAddons())
 
 def _plugin_enabled(plugin):
-    if plugin.get("package_type") == "managed_static":
-        if not _installed_managed_static(plugin):
-            return False
-        try:
-            state = json.loads(_managed_static_state_path(plugin).read_text(encoding="utf-8"))
-            return bool(state.get("enabled", True))
-        except (OSError, ValueError):
-            return False
     if plugin.get('package_type') == 'managed_mecab':
         if not _installed_plugin(plugin):
             return False
@@ -473,7 +463,7 @@ class PluginsTab(QWidget):
         layout.addWidget(self.table, 1)
 
         self.help_label = QLabel(
-            "Managed plugin files are stored with ImmersionKitConnect and can be removed here.",
+            "Local plugin dependencies are stored with ImmersionKitConnect and can be removed here.",
             self,
         )
         self.help_label.setWordWrap(True)
@@ -598,9 +588,6 @@ class PluginsTab(QWidget):
             QMessageBox.critical(self, 'Plugin removal failed', str(error))
 
     def install_plugin(self, plugin):
-        if plugin.get("package_type") == "managed_static":
-            self._run_managed_static_install(plugin)
-            return
         if plugin.get('package_type') == 'managed_mecab':
             self._run_managed_install(plugin)
             return
