@@ -48,6 +48,39 @@ def remove_search_engine(engine_id):
         shutil.rmtree(root)
 
 
+def check_search_engine_update(package):
+    """Return the latest GitHub release when it is newer than the installed build."""
+    import re
+    request = urllib.request.Request(
+        "https://api.github.com/repos/mathewthe2/the-kanji-map/releases/latest",
+        headers={
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "ImmersionKitConnect-SearchEngineManager",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=30) as response:
+        release = json.loads(response.read().decode("utf-8"))
+    tag = str(release.get("tag_name", ""))
+    version = tag.removeprefix("ik-v").removeprefix("v")
+    if not re.fullmatch(r"\d+(?:\.\d+)*", version):
+        raise ValueError("The latest Kanji Map release has an invalid version tag: {}".format(tag))
+    installed = str((search_engine_state(package["id"]) or {}).get("version", "0"))
+    def parts(value):
+        try:
+            return tuple(int(part) for part in value.split("."))
+        except ValueError:
+            return ()
+    if parts(version) <= parts(installed):
+        return None
+    asset = next(
+        (item for item in release.get("assets", []) if item.get("name") == "kanji-map.zip"),
+        None,
+    )
+    if asset is None or not asset.get("browser_download_url"):
+        raise ValueError("The latest Kanji Map release does not contain kanji-map.zip.")
+    return {"version": version, "source_url": asset["browser_download_url"]}
+
+
 def install_search_engine(package, progress):
     engine_id = package["id"]
     target = search_engine_dir(engine_id)
