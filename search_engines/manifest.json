@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "search_engines": [
+    {
+      "id": "kanji-map",
+      "name": "Kanji Map",
+      "version": "6.3.1",
+      "description": "Offline Kanji Map: kanji details, radical, examples, and interactive 2D/3D graph.",
+      "source_url": "https://github.com/mathewthe2/the-kanji-map/releases/latest/download/kanji-map.zip",
+      "enabled_by_default": true,
+      "homepage": "https://github.com/mathewthe2/the-kanji-map"
+    }
+  ]
+}

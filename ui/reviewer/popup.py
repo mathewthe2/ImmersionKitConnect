@@ -2,12 +2,13 @@ import json
 import html
 from collections import OrderedDict
 from html.parser import HTMLParser
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlparse, quote
+from pathlib import Path
 
 from aqt import mw
 from aqt.qt import (
     QDialog, QFrame, QHBoxLayout, QLabel, QPoint, QComboBox,
-    QApplication, QEvent, QPushButton, QTimer, QVBoxLayout, QWidget, Qt,
+    QApplication, QEvent, QPushButton, QTimer, QVBoxLayout, QWidget, Qt, QWebEngineSettings,
 )
 from aqt.webview import AnkiWebView
 
@@ -114,6 +115,7 @@ class ReviewerDictionaryPopup(QDialog):
         self._active_engine_id = "dictionary"
         self._massif_max_results = 0
         self._massif_loading = False
+        self._kanji_map_view = "kanji"
         self._engine_registry = get_engine_registry()
         self._engine_by_index = []
         self._history = []
@@ -162,18 +164,32 @@ class ReviewerDictionaryPopup(QDialog):
 
         self.engine_select = QComboBox(header)
         self.engine_select.setToolTip("Select a custom lookup engine.")
+        self.engine_select.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToContents
+        )
         self.engine_select.currentIndexChanged.connect(self._on_engine_changed)
         header_layout.addWidget(self.engine_select)
 
-        close_button = QPushButton("×", header)
-        close_button.setToolTip("Close")
-        close_button.clicked.connect(self.hide)
-        header_layout.addWidget(close_button)
+        # Populate the selector and its index-to-engine mapping before the
+        # popup can be used. Without this, the combo can display stale UI
+        # state while _on_engine_changed has no matching engine entries.
         self._refresh_engine_selector()
+
+        self.close_button = QPushButton("×", header)
+        self.close_button.setToolTip("Close")
+        self.close_button.clicked.connect(self.hide)
+        header_layout.addWidget(self.close_button)
         root.addWidget(header)
 
         self.webview = AnkiWebView(self, title="ImmersionKit Reviewer Popup")
         self.webview.requiresCol = False
+        # The offline Kanji Map is served from a loopback HTTP server so its
+        # root-relative Next.js assets work. Permit this embedded local content
+        # to reach that loopback origin in Qt WebEngine.
+        self.webview.page().settings().setAttribute(
+            QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls,
+            True,
+        )
         root.addWidget(self.webview, 1)
 
         self.webview.setHtml(self._document(
@@ -499,6 +515,14 @@ class ReviewerDictionaryPopup(QDialog):
         if hasattr(self, "engine_select"):
             self.engine_select.setEnabled(len(self._engine_by_index) > 1)
 
+    def _update_engine_header_visibility(self):
+        """Keep the same native popup header for every lookup engine."""
+        self.back_button.setVisible(True)
+        self.forward_button.setVisible(True)
+        self.title_label.setVisible(True)
+        self.engine_select.setVisible(True)
+        self.close_button.setVisible(True)
+
     def _on_engine_changed(self, index):
         if index < 0 or index >= len(self._engine_by_index):
             return
@@ -506,6 +530,7 @@ class ReviewerDictionaryPopup(QDialog):
         if engine_id == self._active_engine_id:
             return
         self._active_engine_id = engine_id
+        self._update_engine_header_visibility()
         self._massif_max_results = 0
         self._massif_loading = False
         self._content_cache.clear()

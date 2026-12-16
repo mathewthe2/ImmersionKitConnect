@@ -5,9 +5,13 @@ installer uses Anki's native add-on download/install path, keeping third-party
 files in Anki's normal add-on directory rather than nesting them in this add-on.
 """
 import json
+import logging
 import os
 import tempfile
 import urllib.request
+import zipfile
+import shutil
+from pathlib import Path
 
 from aqt import mw
 from aqt.qt import QThread, pyqtSignal
@@ -36,6 +40,18 @@ MANIFEST_UPDATED_KEY = "plugin_manifest_updated"
 PLUGIN_STATE_KEY = "plugin_states"
 MANIFEST_TIMEOUT_SECONDS = 15
 DOWNLOAD_CHUNK_SIZE = 1024 * 1024
+logger = logging.getLogger("ImmersionKitConnect.kanji_map_installer")
+
+
+def _log_install_failure(stage, plugin, error):
+    """Write a complete diagnostic to Anki's Python log/console."""
+    logger.exception(
+        "Kanji Map installation failed during %s (plugin=%r, source_url=%r): %s",
+        stage,
+        plugin.get("id"),
+        plugin.get("source_url"),
+        error,
+    )
 
 
 def _global_config():
@@ -96,7 +112,7 @@ def _validate_plugin(plugin):
         for key in required
     ):
         raise ValueError("Invalid plugin entry in manifest.")
-    if plugin["package_type"] not in ("ankiaddon", "zip", "file", "managed_mecab"):
+    if plugin["package_type"] not in ("ankiaddon", "zip", "file", "managed_mecab", "managed_static"):
         raise ValueError("Unsupported plugin package type.")
     if not plugin["source_url"].startswith("https://"):
         raise ValueError("Plugin URLs must use HTTPS.")
@@ -214,7 +230,6 @@ def _install_managed_mecab(plugin, progress):
             pass
 
 def _remove_managed_mecab(plugin):
-    import shutil
     directory = _managed_mecab_dir()
     if directory.exists():
         shutil.rmtree(directory)
@@ -273,7 +288,7 @@ class PluginsTab(QWidget):
         layout.addWidget(self.table, 1)
 
         self.help_label = QLabel(
-            "Managed plugin files are stored with ImmersionKitConnect and can be removed here.",
+            "Local plugin dependencies are stored with ImmersionKitConnect and can be removed here.",
             self,
         )
         self.help_label.setWordWrap(True)
@@ -314,7 +329,11 @@ class PluginsTab(QWidget):
             "{} plugin(s) available · registry refreshed".format(len(self._plugins))
         )
     def _populate(self, manifest):
-        self._plugins = manifest.get("plugins", [])
+        self._plugins = [
+            plugin for plugin in manifest.get("plugins", [])
+            if plugin.get("id") != "kanji-map"
+            and plugin.get("package_type") != "managed_static"
+        ]
         self.table.setRowCount(len(self._plugins))
         for row, plugin in enumerate(self._plugins):
             name = QTableWidgetItem(plugin["name"])
@@ -327,7 +346,7 @@ class PluginsTab(QWidget):
             toggle.setEnabled(installed)
             toggle.setChecked(_plugin_enabled(plugin) if installed else False)
             toggle.setToolTip(
-                "Enable or disable this separately installed Anki add-on."
+                "Enable or disable this installed plugin."
             )
             toggle.toggled.connect(
                 lambda enabled, item=plugin: self._toggle_plugin(item, enabled)
@@ -336,11 +355,15 @@ class PluginsTab(QWidget):
             self.table.setItem(
                 row, 3, QTableWidgetItem("Installed" if installed else "Not installed")
             )
-            action = QPushButton("Remove" if installed and plugin.get("package_type") == "managed_mecab" else ("Installed" if installed else "Install"), self.table)
-            action.setEnabled((installed and plugin.get("package_type") == "managed_mecab") or not installed)
+            managed = plugin.get("package_type") == "managed_mecab"
+            action = QPushButton(
+                "Remove" if installed and managed else ("Installed" if installed else "Install"),
+                self.table,
+            )
+            action.setEnabled((installed and managed) or not installed)
             action.clicked.connect(
                 (lambda checked=False, item=plugin: self.remove_plugin(item))
-                if installed and plugin.get("package_type") == "managed_mecab"
+                if installed and managed
                 else (lambda checked=False, item=plugin: self.install_plugin(item))
             )
             self.table.setCellWidget(row, 4, action)
@@ -362,7 +385,10 @@ class PluginsTab(QWidget):
         if answer != QMessageBox.StandardButton.Yes:
             return
         try:
-            _remove_managed_mecab(plugin)
+            if plugin.get("package_type") == "managed_static":
+                _remove_managed_static(plugin)
+            else:
+                _remove_managed_mecab(plugin)
             self._populate({'plugins': self._plugins})
             QMessageBox.information(self, 'Plugin removed', '{} was removed. No Anki restart is required.'.format(plugin['name']))
         except Exception as error:
