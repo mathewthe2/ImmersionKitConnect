@@ -170,6 +170,11 @@ class ReviewerDictionaryPopup(QDialog):
         self.engine_select.currentIndexChanged.connect(self._on_engine_changed)
         header_layout.addWidget(self.engine_select)
 
+        # Populate the selector and its index-to-engine mapping before the
+        # popup can be used. Without this, the combo can display stale UI
+        # state while _on_engine_changed has no matching engine entries.
+        self._refresh_engine_selector()
+
         self.close_button = QPushButton("×", header)
         self.close_button.setToolTip("Close")
         self.close_button.clicked.connect(self.hide)
