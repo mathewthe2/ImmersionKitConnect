@@ -423,3 +423,38 @@ class SearchEnginesTest(unittest.TestCase):
         self.assertIn(">猫</mark>がいる", rendered)
         self.assertNotIn(">猫</mark>は寝る", rendered)
         self.assertNotIn("matching sentences", rendered)
+
+
+class EngineSettingsLabelSourceTest(unittest.TestCase):
+    def test_engine_name_uses_fixed_height_plain_text_label(self):
+        source = (PROJECT_ROOT / "ui" / "settings" / "engines.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("name = QLabel(entry)", source)
+        self.assertIn("name.setTextFormat(Qt.TextFormat.PlainText)", source)
+        self.assertIn("name.setWordWrap(False)", source)
+        self.assertIn("name.setMinimumHeight(26)", source)
+        self.assertIn("name.setMaximumHeight(26)", source)
+        self.assertIn("QSizePolicy.Policy.Fixed", source)
+        self.assertIn('name.setStyleSheet("font-size: 14px; font-weight: 600;")', source)
+        self.assertNotIn('QLabel("<b>{}</b>".format(engine.name)', source)
+
+    def test_refresh_hides_and_detaches_old_rows_before_deferred_delete(self):
+        source = (PROJECT_ROOT / "ui" / "settings" / "engines.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("widget.hide()", source)
+        self.assertIn("widget.setParent(None)", source)
+        self.assertIn("widget.deleteLater()", source)
+
+    def test_settings_dialog_does_not_refresh_engines_tab_twice(self):
+        source = (PROJECT_ROOT / "ui" / "settings" / "dialog.py").read_text(
+            encoding="utf-8"
+        )
+        init_body = source.split("    def _refresh_profiles", 1)[0]
+        self.assertIn("self.engines_tab = EnginesTab(self)", init_body)
+        self.assertNotIn("self.engines_tab.refresh()", init_body)
+
+
+if __name__ == "__main__":
+    unittest.main()
