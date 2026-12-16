@@ -196,7 +196,7 @@ def _install_managed_static(plugin, progress):
             "installed_at": datetime.now(timezone.utc).isoformat(),
         }
         (staging / "install.json").write_text(
-            json.dumps(state, indent=2) + "\\n", encoding="utf-8"
+            json.dumps(state, indent=2) + "\n", encoding="utf-8"
         )
         if backup.exists():
             shutil.rmtree(backup)
@@ -267,7 +267,7 @@ def _set_plugin_enabled(plugin, enabled):
         state_path = _managed_static_state_path(plugin)
         state = json.loads(state_path.read_text(encoding="utf-8"))
         state["enabled"] = bool(enabled)
-        state_path.write_text(json.dumps(state, indent=2) + "\\n", encoding="utf-8")
+        state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
         return
     if plugin.get('package_type') == 'managed_mecab':
         if not _installed_plugin(plugin):
