@@ -167,10 +167,10 @@ class ReviewerDictionaryPopup(QDialog):
         self.engine_select.currentIndexChanged.connect(self._on_engine_changed)
         header_layout.addWidget(self.engine_select)
 
-        close_button = QPushButton("×", header)
-        close_button.setToolTip("Close")
-        close_button.clicked.connect(self.hide)
-        header_layout.addWidget(close_button)
+        self.close_button = QPushButton("×", header)
+        self.close_button.setToolTip("Close")
+        self.close_button.clicked.connect(self.hide)
+        header_layout.addWidget(self.close_button)
         self._refresh_engine_selector()
         self.header = header
         self._update_engine_header_visibility()
@@ -511,8 +511,13 @@ class ReviewerDictionaryPopup(QDialog):
             self.engine_select.setEnabled(len(self._engine_by_index) > 1)
 
     def _update_engine_header_visibility(self):
-        """Hide the native controls for Kanji Map, which has its own navigation."""
-        self.header.setVisible(self._active_engine_id != "kanji-map")
+        """Hide popup navigation for Kanji Map but keep the engine selector usable."""
+        show_navigation = self._active_engine_id != "kanji-map"
+        self.back_button.setVisible(show_navigation)
+        self.forward_button.setVisible(show_navigation)
+        self.title_label.setVisible(show_navigation)
+        self.close_button.setVisible(show_navigation)
+        self.engine_select.setVisible(True)
 
     def _on_engine_changed(self, index):
         if index < 0 or index >= len(self._engine_by_index):
