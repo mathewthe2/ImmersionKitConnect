@@ -159,6 +159,77 @@ class EngineSettingsDialog(QDialog):
         root.addLayout(buttons)
 
 
+    def _check_kanji_map_updates(self):
+        from aqt.qt import QMessageBox
+        self.check_updates_button.setEnabled(False)
+        self.check_updates_button.setText("Checking…")
+        try:
+            package = self.parent()._kanji_map_package()
+            if package is None:
+                raise ValueError("Kanji Map package is missing from the search-engine manifest.")
+            update = check_search_engine_update(package)
+            if not update:
+                QMessageBox.information(self, "Kanji Map", "Kanji Map is up to date.")
+                return
+            answer = QMessageBox.question(
+                self, "Kanji Map update available",
+                "Version {} is available. You have version {}. Download and install the update now?".format(
+                    update["version"], (search_engine_state("kanji-map") or {}).get("version", "unknown")
+                ),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.Yes,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+            package = dict(package)
+            package["version"] = update["version"]
+            package["source_url"] = update["source_url"]
+            self._install_kanji_map_update(package)
+        except Exception as error:
+            logger.exception("Kanji Map update check failed: %s", error)
+            QMessageBox.warning(self, "Kanji Map update check failed", str(error))
+        finally:
+            self.check_updates_button.setEnabled(True)
+            self.check_updates_button.setText("Check updates")
+
+    def _install_kanji_map_update(self, package):
+        from aqt.qt import Qt, QProgressDialog, QMessageBox
+        progress = QProgressDialog("Preparing Kanji Map update…", "Cancel", 0, 100, self)
+        progress.setWindowTitle("Updating Kanji Map")
+        progress.setWindowModality(Qt.WindowModality.WindowModal)
+        progress.setMinimumDuration(0)
+        progress.setAutoClose(False)
+        progress.setAutoReset(False)
+        try:
+            install_search_engine(package, progress)
+            QMessageBox.information(self, "Kanji Map updated", "Kanji Map has been updated to version {}.".format(package["version"]))
+        except InterruptedError:
+            QMessageBox.information(self, "Update cancelled", "The update was cancelled.")
+        except Exception as error:
+            logger.exception("Kanji Map update failed: %s", error)
+            QMessageBox.critical(self, "Update failed", str(error))
+        finally:
+            progress.close()
+
+    def _uninstall_kanji_map(self):
+        from aqt.qt import QMessageBox
+        answer = QMessageBox.question(
+            self, "Uninstall Kanji Map",
+            "Remove the locally installed Kanji Map files?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            remove_search_engine("kanji-map")
+            QMessageBox.information(self, "Kanji Map uninstalled", "Kanji Map has been removed.")
+            self.accept()
+            self.parent().refresh()
+        except Exception as error:
+            logger.exception("Kanji Map uninstall failed: %s", error)
+            QMessageBox.critical(self, "Uninstall failed", str(error))
+
 class EnginesTab(QWidget):
     """One well-formed entry per engine; settings open in a separate dialog."""
 
@@ -264,77 +335,6 @@ class EnginesTab(QWidget):
             self.refresh()
             QMessageBox.information(self, "Search engine uninstalled", "Kanji Map files were removed.")
         except Exception as error:
-            QMessageBox.critical(self, "Uninstall failed", str(error))
-
-    def _check_kanji_map_updates(self):
-        from aqt.qt import QMessageBox
-        self.check_updates_button.setEnabled(False)
-        self.check_updates_button.setText("Checking…")
-        try:
-            package = self.parent()._kanji_map_package()
-            if package is None:
-                raise ValueError("Kanji Map package is missing from the search-engine manifest.")
-            update = check_search_engine_update(package)
-            if not update:
-                QMessageBox.information(self, "Kanji Map", "Kanji Map is up to date.")
-                return
-            answer = QMessageBox.question(
-                self, "Kanji Map update available",
-                "Version {} is available. You have version {}. Download and install the update now?".format(
-                    update["version"], search_engine_state("kanji-map").get("version", "unknown")
-                ),
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.Yes,
-            )
-            if answer != QMessageBox.StandardButton.Yes:
-                return
-            package = dict(package)
-            package["version"] = update["version"]
-            package["source_url"] = update["source_url"]
-            self._install_kanji_map_update(package)
-        except Exception as error:
-            logger.exception("Kanji Map update check failed: %s", error)
-            QMessageBox.warning(self, "Kanji Map update check failed", str(error))
-        finally:
-            self.check_updates_button.setEnabled(True)
-            self.check_updates_button.setText("Check updates")
-
-    def _install_kanji_map_update(self, package):
-        from aqt.qt import Qt, QProgressDialog, QMessageBox
-        progress = QProgressDialog("Preparing Kanji Map update…", "Cancel", 0, 100, self)
-        progress.setWindowTitle("Updating Kanji Map")
-        progress.setWindowModality(Qt.WindowModality.WindowModal)
-        progress.setMinimumDuration(0)
-        progress.setAutoClose(False)
-        progress.setAutoReset(False)
-        try:
-            install_search_engine(package, progress)
-            QMessageBox.information(self, "Kanji Map updated", "Kanji Map has been updated to version {}.".format(package["version"]))
-        except InterruptedError:
-            QMessageBox.information(self, "Update cancelled", "The update was cancelled.")
-        except Exception as error:
-            logger.exception("Kanji Map update failed: %s", error)
-            QMessageBox.critical(self, "Update failed", str(error))
-        finally:
-            progress.close()
-
-    def _uninstall_kanji_map(self):
-        from aqt.qt import QMessageBox
-        answer = QMessageBox.question(
-            self, "Uninstall Kanji Map",
-            "Remove the locally installed Kanji Map files?",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
-        )
-        if answer != QMessageBox.StandardButton.Yes:
-            return
-        try:
-            remove_search_engine("kanji-map")
-            QMessageBox.information(self, "Kanji Map uninstalled", "Kanji Map has been removed.")
-            self.accept()
-            self.parent().refresh()
-        except Exception as error:
-            logger.exception("Kanji Map uninstall failed: %s", error)
             QMessageBox.critical(self, "Uninstall failed", str(error))
 
     def _open_settings(self, engine):
