@@ -355,40 +355,18 @@ class PluginsTab(QWidget):
             self.table.setItem(
                 row, 3, QTableWidgetItem("Installed" if installed else "Not installed")
             )
-            managed = plugin.get("package_type") in ("managed_mecab", "managed_static")
-            if plugin.get("package_type") == "managed_static" and installed:
-                actions = QWidget(self.table)
-                actions_layout = QHBoxLayout(actions)
-                actions_layout.setContentsMargins(2, 0, 2, 0)
-                update_button = QPushButton(
-                    "Update" if _managed_static_update_available(plugin) else "Reinstall",
-                    actions,
-                )
-                update_button.setToolTip(
-                    "Download and install version {}.".format(plugin.get("version", ""))
-                )
-                update_button.clicked.connect(
-                    lambda checked=False, item=plugin: self.install_plugin(item)
-                )
-                remove_button = QPushButton("Uninstall", actions)
-                remove_button.clicked.connect(
-                    lambda checked=False, item=plugin: self.remove_plugin(item)
-                )
-                actions_layout.addWidget(update_button)
-                actions_layout.addWidget(remove_button)
-                self.table.setCellWidget(row, 4, actions)
-            else:
-                action = QPushButton(
-                    "Remove" if installed and managed else ("Installed" if installed else "Install"),
-                    self.table,
-                )
-                action.setEnabled((installed and managed) or not installed)
-                action.clicked.connect(
-                    (lambda checked=False, item=plugin: self.remove_plugin(item))
-                    if installed and managed
-                    else (lambda checked=False, item=plugin: self.install_plugin(item))
-                )
-                self.table.setCellWidget(row, 4, action)
+            managed = plugin.get("package_type") == "managed_mecab"
+            action = QPushButton(
+                "Remove" if installed and managed else ("Installed" if installed else "Install"),
+                self.table,
+            )
+            action.setEnabled((installed and managed) or not installed)
+            action.clicked.connect(
+                (lambda checked=False, item=plugin: self.remove_plugin(item))
+                if installed and managed
+                else (lambda checked=False, item=plugin: self.install_plugin(item))
+            )
+            self.table.setCellWidget(row, 4, action)
         self.table.resizeColumnsToContents()
         self.status_label.setText(
             "{} plugin(s) available".format(len(self._plugins))
