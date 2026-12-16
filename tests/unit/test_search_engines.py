@@ -139,7 +139,7 @@ class SearchEnginesTest(unittest.TestCase):
                 return self
             def __exit__(self, *_args):
                 return False
-            def read(self, _limit):
+            def read(self, *_args):
                 return json.dumps({
                     "segments": [{
                         "mediaPublicId": "steins-gate",
