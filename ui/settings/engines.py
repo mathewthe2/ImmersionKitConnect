@@ -1,4 +1,5 @@
 """Search-engine list with compact entries and dedicated settings dialogs."""
+import json
 import logging
 from pathlib import Path
 
@@ -218,14 +219,42 @@ class EnginesTab(QWidget):
         from .plugins import get_manifest, PluginsTab
         from aqt.qt import QMessageBox
 
-        stage = "loading plugin manifest"
+        stage = "loading bundled plugin manifest"
         try:
-            manifest = get_manifest()
+            # The remote registry is hosted on main. During development of this
+            # feature it cannot contain the Kanji Map entry until this PR merges.
+            # Read the manifest shipped with this add-on first.
+            manifest_path = Path(__file__).resolve().parents[2] / "plugins" / "manifest.json"
+            manifest = None
+            if manifest_path.is_file():
+                with manifest_path.open("r", encoding="utf-8") as source:
+                    manifest = json.load(source)
+
             stage = "finding Kanji Map package in plugin manifest"
             plugin = next(
-                item for item in manifest.get("plugins", [])
-                if item.get("id") == "kanji-map"
+                (
+                    item for item in (manifest or {}).get("plugins", [])
+                    if item.get("id") == "kanji-map"
+                ),
+                None,
             )
+
+            # Keep compatibility with installations where the bundled
+            # manifest is absent or older than the remote registry.
+            if plugin is None:
+                manifest = get_manifest(use_cache=False)
+                plugin = next(
+                    (
+                        item for item in manifest.get("plugins", [])
+                        if item.get("id") == "kanji-map"
+                    ),
+                    None,
+                )
+            if plugin is None:
+                raise ValueError(
+                    "Kanji Map is missing from both the bundled and remote plugin manifests."
+                )
+
             stage = "starting package installation"
             manager = PluginsTab(self)
             manager.install_plugin(plugin)
