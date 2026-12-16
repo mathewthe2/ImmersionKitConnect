@@ -1,0 +1,156 @@
+"""Local search-engine package installation, separate from add-on plugins."""
+import json
+import os
+import shutil
+import tempfile
+import urllib.request
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+from aqt import mw
+from aqt.qt import QApplication
+
+
+DOWNLOAD_CHUNK_SIZE = 1024 * 1024
+
+
+def search_engine_dir(engine_id):
+    if not engine_id or not engine_id.replace("-", "").replace("_", "").isalnum():
+        raise ValueError("Invalid search engine id.")
+    return Path(mw.pm.profileFolder()) / "immersionkitconnect" / "search_engines" / engine_id
+
+
+def search_engine_state(engine_id):
+    path = search_engine_dir(engine_id) / "install.json"
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def search_engine_installed(engine_id):
+    root = search_engine_dir(engine_id)
+    state = search_engine_state(engine_id)
+    return bool(state and state.get("version") and (root / "index.html").is_file())
+
+
+def remove_search_engine(engine_id):
+    root = search_engine_dir(engine_id)
+    if root.exists():
+        shutil.rmtree(root)
+
+
+def install_search_engine(package, progress):
+    engine_id = package["id"]
+    target = search_engine_dir(engine_id)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, archive_path = tempfile.mkstemp(
+        prefix="ik-search-engine-", suffix=".zip", dir=str(target.parent)
+    )
+    os.close(fd)
+    staging = target.parent / ("." + engine_id + "-staging")
+    backup = target.parent / ("." + engine_id + "-backup")
+    stage = "downloading package"
+    request = urllib.request.Request(
+        package["source_url"],
+        headers={"User-Agent": "ImmersionKitConnect-SearchEngineManager"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=180) as response, open(archive_path, "wb") as output:
+            total = int(response.headers.get("Content-Length", "0") or 0)
+            received = 0
+            while True:
+                chunk = response.read(DOWNLOAD_CHUNK_SIZE)
+                if not chunk:
+                    break
+                output.write(chunk)
+                received += len(chunk)
+                progress.setRange(0, 100 if total else 0)
+                if total:
+                    progress.setValue(min(70, int(received * 70 / total)))
+                progress.setLabelText(
+                    "Downloading {} ({:.1f} MB)".format(package["name"], received / 1048576)
+                )
+                QApplication.processEvents()
+                if progress.wasCanceled():
+                    raise InterruptedError("Installation cancelled.")
+
+        stage = "validating and extracting package"
+        progress.setRange(0, 100)
+        progress.setValue(70)
+        progress.setLabelText("Validating {} package…".format(package["name"]))
+        QApplication.processEvents()
+        with zipfile.ZipFile(archive_path) as archive:
+            members = archive.infolist()
+            total_size = sum(member.file_size for member in members)
+            if total_size > 1024 * 1024 * 1024:
+                raise ValueError("Package expands beyond the 1 GiB installation limit.")
+            if any(
+                Path(member.filename).is_absolute()
+                or ".." in Path(member.filename).parts
+                for member in members
+            ):
+                raise ValueError("Package contains an unsafe archive path.")
+            if "index.html" not in {
+                Path(member.filename).as_posix() for member in members
+            }:
+                raise ValueError("Package is missing index.html at the archive root.")
+            if staging.exists():
+                shutil.rmtree(staging)
+            staging.mkdir(parents=True)
+            extracted = 0
+            for member in members:
+                if member.is_dir():
+                    continue
+                destination = staging / Path(member.filename)
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                with archive.open(member) as source, open(destination, "wb") as output:
+                    while True:
+                        chunk = source.read(DOWNLOAD_CHUNK_SIZE)
+                        if not chunk:
+                            break
+                        output.write(chunk)
+                        extracted += len(chunk)
+                        progress.setValue(72 + int(26 * extracted / max(total_size, 1)))
+                        progress.setLabelText(
+                            "Extracting {} ({:.1f}/{:.1f} MB)".format(
+                                package["name"], extracted / 1048576, total_size / 1048576
+                            )
+                        )
+                        QApplication.processEvents()
+                        if progress.wasCanceled():
+                            raise InterruptedError("Installation cancelled.")
+
+        stage = "writing search engine metadata"
+        previous = search_engine_state(engine_id) or {}
+        state = {
+            "id": engine_id,
+            "version": package["version"],
+            "enabled": bool(previous.get("enabled", package.get("enabled_by_default", True))),
+            "installed_at": datetime.now(timezone.utc).isoformat(),
+        }
+        (staging / "install.json").write_text(
+            json.dumps(state, indent=2) + "\n", encoding="utf-8"
+        )
+
+        stage = "replacing installed search engine"
+        if backup.exists():
+            shutil.rmtree(backup)
+        if target.exists():
+            target.rename(backup)
+        staging.rename(target)
+        if backup.exists():
+            shutil.rmtree(backup)
+        progress.setValue(100)
+    except Exception:
+        if staging.exists():
+            shutil.rmtree(staging, ignore_errors=True)
+        if backup.exists() and not target.exists():
+            backup.rename(target)
+        raise
+    finally:
+        try:
+            os.remove(archive_path)
+        except OSError:
+            pass
