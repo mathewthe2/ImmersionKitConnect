@@ -1,6 +1,7 @@
 """Nadeshiko Japanese example-sentence search engine."""
 import html
 import json
+from urllib.parse import quote
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -60,6 +61,7 @@ def _render_segment(segment):
     image_url = _safe_media_url(urls.get("imageUrl"))
     audio_url = _safe_media_url(urls.get("audioUrl"))
     video_url = _safe_media_url(urls.get("videoUrl"))
+    media = (payload_media := None)
 
     media_name = _escape(segment.get("mediaPublicId") or "Nadeshiko")
     episode = segment.get("episode")
@@ -216,7 +218,7 @@ def render(query, settings):
         "<p><strong>{}</strong> · "
         "<a href='https://nadeshiko.co/en/search?q={}' "
         "target='_blank' rel='noopener noreferrer'>Nadeshiko</a></p>"
-    ).format(_escape(count_label), __import__("urllib.parse", fromlist=["quote"]).quote(query, safe=""))
+    ).format(_escape(count_label), quote(query, safe=""))
 
     cards = "".join(_render_segment(item) for item in segments)
     if not cards:
