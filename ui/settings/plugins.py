@@ -154,14 +154,6 @@ def _plugin_enabled(plugin):
     return bool(addon_id and mw.addonManager.isEnabled(addon_id))
 
 def _set_plugin_enabled(plugin, enabled):
-    if plugin.get("package_type") == "managed_static":
-        if not _installed_managed_static(plugin):
-            raise ValueError("{} is not installed.".format(plugin["name"]))
-        state_path = _managed_static_state_path(plugin)
-        state = json.loads(state_path.read_text(encoding="utf-8"))
-        state["enabled"] = bool(enabled)
-        state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
-        return
     if plugin.get('package_type') == 'managed_mecab':
         if not _installed_plugin(plugin):
             raise ValueError('MeCab UniDic is not installed.')
