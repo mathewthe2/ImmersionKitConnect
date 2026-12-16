@@ -1,7 +1,7 @@
 """Search-engine list with compact entries and dedicated settings dialogs."""
 from aqt.qt import (
     QCheckBox, QComboBox, QDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
-    QPushButton, QSpinBox, QVBoxLayout, QWidget,
+    QPushButton, QSpinBox, QVBoxLayout, QWidget, QSizePolicy, Qt,
 )
 
 from ...engines.registry import get_engine_registry
@@ -131,6 +131,11 @@ class EnginesTab(QWidget):
             item = self.root.takeAt(0)
             widget = item.widget()
             if widget is not None:
+                # Removing a widget from a layout does not hide it. Hide and
+                # detach it before deferred deletion so stale rows cannot
+                # paint over newly-created rows during refresh.
+                widget.hide()
+                widget.setParent(None)
                 widget.deleteLater()
         self._engine_registry = get_engine_registry(refresh=True)
 
@@ -141,7 +146,18 @@ class EnginesTab(QWidget):
             entry_layout.setSpacing(5)
 
             controls = QHBoxLayout()
-            name = QLabel("<b>{}</b>".format(engine.name), entry)
+            # Use plain text and a single fixed-height line for engine names.
+            name = QLabel(entry)
+            name.setTextFormat(Qt.TextFormat.PlainText)
+            name.setWordWrap(False)
+            name.setMinimumHeight(26)
+            name.setMaximumHeight(26)
+            name.setSizePolicy(
+                QSizePolicy.Policy.Expanding,
+                QSizePolicy.Policy.Fixed,
+            )
+            name.setStyleSheet("font-size: 14px; font-weight: 600;")
+            name.setText(engine.name)
             controls.addWidget(name, 1)
 
             enabled = QCheckBox("Enabled", entry)
