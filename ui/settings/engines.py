@@ -1,4 +1,5 @@
 """Search-engine list with compact entries and dedicated settings dialogs."""
+import logging
 from pathlib import Path
 
 from aqt import mw
@@ -13,6 +14,7 @@ from .profiles import get_setting, set_setting
 
 ENGINE_SETTINGS_KEY = "search_engine_settings"
 ENGINE_ENABLED_KEY = "search_engine_enabled"
+logger = logging.getLogger("ImmersionKitConnect.kanji_map_installer")
 
 
 def _installed_kanji_map():
@@ -214,17 +216,30 @@ class EnginesTab(QWidget):
 
     def _install_kanji_map(self):
         from .plugins import get_manifest, PluginsTab
+        from aqt.qt import QMessageBox
+
+        stage = "loading plugin manifest"
         try:
             manifest = get_manifest()
+            stage = "finding Kanji Map package in plugin manifest"
             plugin = next(
                 item for item in manifest.get("plugins", [])
                 if item.get("id") == "kanji-map"
             )
+            stage = "starting package installation"
             manager = PluginsTab(self)
             manager.install_plugin(plugin)
         except Exception as error:
-            from aqt.qt import QMessageBox
-            QMessageBox.warning(self, "Kanji Map", "Could not install Kanji Map: {}".format(error))
+            logger.exception(
+                "Kanji Map install action failed during %s: %s", stage, error
+            )
+            QMessageBox.warning(
+                self,
+                "Kanji Map installation failed",
+                "Could not install Kanji Map.\n\nStage: {}\nError: {}\n\n"
+                "Full traceback was written to the Anki debug log/console."
+                .format(stage, error),
+            )
         self.refresh()
 
     def _open_settings(self, engine):
