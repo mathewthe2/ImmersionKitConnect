@@ -8,6 +8,9 @@ import json
 import os
 import tempfile
 import urllib.request
+import zipfile
+import shutil
+from pathlib import Path
 
 from aqt import mw
 from aqt.qt import QThread, pyqtSignal
@@ -96,7 +99,7 @@ def _validate_plugin(plugin):
         for key in required
     ):
         raise ValueError("Invalid plugin entry in manifest.")
-    if plugin["package_type"] not in ("ankiaddon", "zip", "file", "managed_mecab"):
+    if plugin["package_type"] not in ("ankiaddon", "zip", "file", "managed_mecab", "managed_static"):
         raise ValueError("Unsupported plugin package type.")
     if not plugin["source_url"].startswith("https://"):
         raise ValueError("Plugin URLs must use HTTPS.")
@@ -104,6 +107,116 @@ def _validate_plugin(plugin):
         plugin.get("anki_addon_id", "")
     ).isdigit():
         raise ValueError("Anki add-on packages require a numeric Anki add-on id.")
+
+
+def _managed_static_dir(plugin):
+    plugin_id = str(plugin.get("id", ""))
+    if not plugin_id or not plugin_id.replace("-", "").replace("_", "").isalnum():
+        raise ValueError("Invalid managed package id.")
+    return Path(mw.pm.profileFolder()) / "immersionkitconnect" / "plugins" / plugin_id
+
+
+def _managed_static_state_path(plugin):
+    return _managed_static_dir(plugin) / "install.json"
+
+
+def _installed_managed_static(plugin):
+    target = _managed_static_dir(plugin)
+    try:
+        state = json.loads(_managed_static_state_path(plugin).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return (
+        state.get("version") == plugin.get("version")
+        and (target / "index.html").is_file()
+    )
+
+
+def _install_managed_static(plugin, progress):
+    from datetime import datetime, timezone
+    target = _managed_static_dir(plugin)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, archive_path = tempfile.mkstemp(prefix="ik-static-", suffix=".zip", dir=str(target.parent))
+    os.close(fd)
+    staging = target.parent / ("." + target.name + "-staging")
+    backup = target.parent / ("." + target.name + "-backup")
+    request = urllib.request.Request(
+        plugin["source_url"],
+        headers={"User-Agent": "ImmersionKitConnect-PluginManager"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=180) as response, open(archive_path, "wb") as output:
+            total = int(response.headers.get("Content-Length", "0") or 0)
+            received = 0
+            while True:
+                chunk = response.read(DOWNLOAD_CHUNK_SIZE)
+                if not chunk:
+                    break
+                output.write(chunk)
+                received += len(chunk)
+                progress.setRange(0, 100 if total else 0)
+                if total:
+                    progress.setValue(min(95, int(received * 100 / total)))
+                progress.setLabelText(
+                    "Downloading {} ({:.1f} MB)".format(plugin["name"], received / 1048576)
+                )
+                if progress.wasCanceled():
+                    raise InterruptedError("Plugin installation cancelled.")
+
+        with zipfile.ZipFile(archive_path) as archive:
+            bad_member = archive.testzip()
+            if bad_member:
+                raise ValueError("Downloaded archive is corrupt: {}".format(bad_member))
+            members = archive.infolist()
+            total_size = sum(member.file_size for member in members)
+            if total_size > 1024 * 1024 * 1024:
+                raise ValueError("Package expands beyond the 1 GiB installation limit.")
+            if any(
+                Path(member.filename).is_absolute()
+                or ".." in Path(member.filename).parts
+                for member in members
+            ):
+                raise ValueError("Package contains an unsafe archive path.")
+            if "index.html" not in {Path(member.filename).as_posix() for member in members}:
+                raise ValueError("Package is missing index.html.")
+            if staging.exists():
+                shutil.rmtree(staging)
+            staging.mkdir(parents=True)
+            for member in members:
+                if member.is_dir():
+                    continue
+                destination = staging / Path(member.filename)
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                with archive.open(member) as source, open(destination, "wb") as output:
+                    shutil.copyfileobj(source, output, length=1024 * 1024)
+        state = {
+            "id": plugin["id"],
+            "version": plugin["version"],
+            "enabled": bool(plugin.get("enabled_by_default", True)),
+            "installed_at": datetime.now(timezone.utc).isoformat(),
+        }
+        (staging / "install.json").write_text(
+            json.dumps(state, indent=2) + "\\n", encoding="utf-8"
+        )
+        if backup.exists():
+            shutil.rmtree(backup)
+        if target.exists():
+            target.rename(backup)
+        staging.rename(target)
+        if backup.exists():
+            shutil.rmtree(backup)
+        progress.setValue(100)
+    except Exception:
+        if staging.exists():
+            shutil.rmtree(staging, ignore_errors=True)
+        if backup.exists() and not target.exists():
+            backup.rename(target)
+        raise
+    finally:
+        try:
+            os.remove(archive_path)
+        except OSError:
+            pass
 
 
 def _managed_mecab_dir():
@@ -114,6 +227,8 @@ def _plugin_state_path():
     return _managed_mecab_dir() / 'install.json'
 
 def _installed_plugin(plugin):
+    if plugin.get("package_type") == "managed_static":
+        return _installed_managed_static(plugin)
     if plugin.get('package_type') == 'managed_mecab':
         support = _managed_mecab_dir() / 'support'
         required = ('dicrc', 'mecabrc', 'sys.dic', 'unk.dic', 'matrix.bin', 'char.bin', 'model.bin')
@@ -126,6 +241,14 @@ def _installed_plugin(plugin):
     return bool(addon_id and addon_id in mw.addonManager.allAddons())
 
 def _plugin_enabled(plugin):
+    if plugin.get("package_type") == "managed_static":
+        if not _installed_managed_static(plugin):
+            return False
+        try:
+            state = json.loads(_managed_static_state_path(plugin).read_text(encoding="utf-8"))
+            return bool(state.get("enabled", True))
+        except (OSError, ValueError):
+            return False
     if plugin.get('package_type') == 'managed_mecab':
         if not _installed_plugin(plugin):
             return False
@@ -138,6 +261,14 @@ def _plugin_enabled(plugin):
     return bool(addon_id and mw.addonManager.isEnabled(addon_id))
 
 def _set_plugin_enabled(plugin, enabled):
+    if plugin.get("package_type") == "managed_static":
+        if not _installed_managed_static(plugin):
+            raise ValueError("{} is not installed.".format(plugin["name"]))
+        state_path = _managed_static_state_path(plugin)
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        state["enabled"] = bool(enabled)
+        state_path.write_text(json.dumps(state, indent=2) + "\\n", encoding="utf-8")
+        return
     if plugin.get('package_type') == 'managed_mecab':
         if not _installed_plugin(plugin):
             raise ValueError('MeCab UniDic is not installed.')
@@ -214,8 +345,13 @@ def _install_managed_mecab(plugin, progress):
             pass
 
 def _remove_managed_mecab(plugin):
-    import shutil
     directory = _managed_mecab_dir()
+    if directory.exists():
+        shutil.rmtree(directory)
+
+
+def _remove_managed_static(plugin):
+    directory = _managed_static_dir(plugin)
     if directory.exists():
         shutil.rmtree(directory)
 
@@ -327,7 +463,7 @@ class PluginsTab(QWidget):
             toggle.setEnabled(installed)
             toggle.setChecked(_plugin_enabled(plugin) if installed else False)
             toggle.setToolTip(
-                "Enable or disable this separately installed Anki add-on."
+                "Enable or disable this installed plugin."
             )
             toggle.toggled.connect(
                 lambda enabled, item=plugin: self._toggle_plugin(item, enabled)
@@ -336,11 +472,15 @@ class PluginsTab(QWidget):
             self.table.setItem(
                 row, 3, QTableWidgetItem("Installed" if installed else "Not installed")
             )
-            action = QPushButton("Remove" if installed and plugin.get("package_type") == "managed_mecab" else ("Installed" if installed else "Install"), self.table)
-            action.setEnabled((installed and plugin.get("package_type") == "managed_mecab") or not installed)
+            managed = plugin.get("package_type") in ("managed_mecab", "managed_static")
+            action = QPushButton(
+                "Remove" if installed and managed else ("Installed" if installed else "Install"),
+                self.table,
+            )
+            action.setEnabled((installed and managed) or not installed)
             action.clicked.connect(
                 (lambda checked=False, item=plugin: self.remove_plugin(item))
-                if installed and plugin.get("package_type") == "managed_mecab"
+                if installed and managed
                 else (lambda checked=False, item=plugin: self.install_plugin(item))
             )
             self.table.setCellWidget(row, 4, action)
@@ -362,17 +502,53 @@ class PluginsTab(QWidget):
         if answer != QMessageBox.StandardButton.Yes:
             return
         try:
-            _remove_managed_mecab(plugin)
+            if plugin.get("package_type") == "managed_static":
+                _remove_managed_static(plugin)
+            else:
+                _remove_managed_mecab(plugin)
             self._populate({'plugins': self._plugins})
             QMessageBox.information(self, 'Plugin removed', '{} was removed. No Anki restart is required.'.format(plugin['name']))
         except Exception as error:
             QMessageBox.critical(self, 'Plugin removal failed', str(error))
 
     def install_plugin(self, plugin):
+        if plugin.get("package_type") == "managed_static":
+            self._run_managed_static_install(plugin)
+            return
         if plugin.get('package_type') == 'managed_mecab':
             self._run_managed_install(plugin)
             return
         QMessageBox.warning(self, 'Plugin installer', 'There is no installer for this package type.')
+
+    def _run_managed_static_install(self, plugin):
+        progress = QProgressDialog(
+            "Preparing {}…".format(plugin["name"]), "Cancel", 0, 100, self
+        )
+        progress.setWindowTitle("Installing plugin")
+        progress.setWindowModality(Qt.WindowModality.WindowModal)
+        progress.setMinimumDuration(0)
+        progress.setAutoClose(False)
+        progress.setAutoReset(False)
+        try:
+            _install_managed_static(plugin, progress)
+            self._populate({"plugins": self._plugins})
+            QMessageBox.information(
+                self,
+                "Plugin installed",
+                "{} is installed inside the Anki profile. No restart is required.".format(
+                    plugin["name"]
+                ),
+            )
+        except InterruptedError:
+            QMessageBox.information(self, "Installation cancelled", "The download was cancelled.")
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "Plugin installation failed",
+                "Could not install {}.\\n\\n{}".format(plugin["name"], error),
+            )
+        finally:
+            progress.close()
 
     def _run_managed_install(self, plugin):
         progress = QProgressDialog('Preparing {}…'.format(plugin['name']), 'Cancel', 0, 100, self)
