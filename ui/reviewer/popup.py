@@ -334,7 +334,6 @@ class ReviewerDictionaryPopup(QDialog):
             "overflow-x:hidden;overscroll-behavior-y:none;}"
             "body{overscroll-behavior-y:none;}"
             "body{font-family:sans-serif;line-height:1.5;padding:8px 12px;margin:0;}"
-            "img{max-width:100%;height:auto;}audio{max-width:100%;}"
             "</style>"
         )
 
