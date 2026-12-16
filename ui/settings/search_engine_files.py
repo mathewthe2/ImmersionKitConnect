@@ -70,7 +70,12 @@ def check_search_engine_update(package):
             return tuple(int(part) for part in value.split("."))
         except ValueError:
             return ()
-    if parts(version) <= parts(installed):
+    latest_parts = parts(version)
+    installed_parts = parts(installed)
+    width = max(len(latest_parts), len(installed_parts))
+    if (latest_parts + (0,) * (width - len(latest_parts))) <= (
+        installed_parts + (0,) * (width - len(installed_parts))
+    ):
         return None
     asset = next(
         (item for item in release.get("assets", []) if item.get("name") == "kanji-map.zip"),
