@@ -172,18 +172,27 @@ def _install_managed_static(plugin, progress):
                 received += len(chunk)
                 progress.setRange(0, 100 if total else 0)
                 if total:
-                    progress.setValue(min(95, int(received * 100 / total)))
+                    progress.setValue(min(70, int(received * 70 / total)))
                 progress.setLabelText(
                     "Downloading {} ({:.1f} MB)".format(plugin["name"], received / 1048576)
                 )
+                from aqt.qt import QApplication
+                QApplication.processEvents()
                 if progress.wasCanceled():
                     raise InterruptedError("Plugin installation cancelled.")
 
         stage = "validating package archive"
+        progress.setRange(0, 100)
+        progress.setValue(70)
+        progress.setLabelText("Validating {} package…".format(plugin["name"]))
+        from aqt.qt import QApplication
+        QApplication.processEvents()
+        if progress.wasCanceled():
+            raise InterruptedError("Plugin installation cancelled.")
         with zipfile.ZipFile(archive_path) as archive:
-            bad_member = archive.testzip()
-            if bad_member:
-                raise ValueError("Downloaded archive is corrupt: {}".format(bad_member))
+            # Reading each member to EOF during extraction below also verifies its
+            # CRC. Doing this here with testzip() would scan the entire 128 MB
+            # archive without yielding to the UI or updating progress.
             members = archive.infolist()
             total_size = sum(member.file_size for member in members)
             if total_size > 1024 * 1024 * 1024:
@@ -200,16 +209,37 @@ def _install_managed_static(plugin, progress):
                     "the release asset may not be the expected static-site package."
                 )
             stage = "extracting package"
+            progress.setValue(72)
+            progress.setLabelText("Extracting {} package…".format(plugin["name"]))
+            QApplication.processEvents()
+            if progress.wasCanceled():
+                raise InterruptedError("Plugin installation cancelled.")
             if staging.exists():
                 shutil.rmtree(staging)
             staging.mkdir(parents=True)
+            extracted = 0
+            extract_total = max(total_size, 1)
             for member in members:
                 if member.is_dir():
                     continue
                 destination = staging / Path(member.filename)
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 with archive.open(member) as source, open(destination, "wb") as output:
-                    shutil.copyfileobj(source, output, length=1024 * 1024)
+                    while True:
+                        chunk = source.read(DOWNLOAD_CHUNK_SIZE)
+                        if not chunk:
+                            break
+                        output.write(chunk)
+                        extracted += len(chunk)
+                        progress.setValue(72 + int(26 * extracted / extract_total))
+                        progress.setLabelText(
+                            "Extracting {} ({:.1f}/{:.1f} MB)".format(
+                                plugin["name"], extracted / 1048576, total_size / 1048576
+                            )
+                        )
+                        QApplication.processEvents()
+                        if progress.wasCanceled():
+                            raise InterruptedError("Plugin installation cancelled.")
         stage = "writing installation metadata"
         state = {
             "id": plugin["id"],
