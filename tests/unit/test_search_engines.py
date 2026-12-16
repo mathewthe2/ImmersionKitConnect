@@ -276,6 +276,6 @@ class SearchEnginesTest(unittest.TestCase):
 
         module.urlopen = lambda *_args, **_kwargs: Response()
         rendered = module.render("猫", {"limit": 1}, max_results=2, offset=1)
-        self.assertIn("猫がいる", rendered)
-        self.assertNotIn("猫は寝る", rendered)
+        self.assertIn(">猫</mark>がいる", rendered)
+        self.assertNotIn(">猫</mark>は寝る", rendered)
         self.assertNotIn("matching sentences", rendered)
