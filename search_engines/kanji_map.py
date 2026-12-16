@@ -85,7 +85,7 @@ def render(query, settings):
     root = (
         Path(mw.pm.profileFolder())
         / "immersionkitconnect"
-        / "plugins"
+        / "search_engines"
         / "kanji-map"
     )
     try:
@@ -95,7 +95,7 @@ def render(query, settings):
     if not state.get("enabled", True):
         return "<p>Kanji Map is disabled. Enable it in Search Engines settings.</p>"
     if not (root / "index.html").is_file():
-        return "<p>Kanji Map package is incomplete. Reinstall it from Plugins settings.</p>"
+        return "<p>Kanji Map package is incomplete. Reinstall it from Search Engines settings.</p>"
 
     kanji = str(query or "").strip()
     if not kanji:
