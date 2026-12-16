@@ -199,14 +199,71 @@ class SearchEnginesTest(unittest.TestCase):
         self.assertNotIn("data:text/html", rendered)
         self.assertNotIn("<audio controls", rendered)
 
-    def test_nadeshiko_engine_prompts_for_missing_api_key(self):
+    def test_nadeshiko_engine_searches_without_api_key(self):
         module = self._load_module(
             PROJECT_ROOT / "search_engines" / "nadeshiko.py",
-            "nadeshiko_missing_key_test",
+            "nadeshiko_anonymous_test",
         )
-        rendered = module.render("猫", {})
-        self.assertIn("Nadeshiko requires an API key", rendered)
-        self.assertIn("Search Engines", rendered)
+        requests = []
+
+        class Response:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+            def read(self, *_args):
+                return json.dumps({
+                    "segments": [{
+                        "textJa": {"content": "東へ行く"},
+                        "textEn": {"content": "Go east"},
+                        "urls": {
+                            "imageUrl": "https://cdn.example.com/east.webp",
+                            "audioUrl": "https://cdn.example.com/east.mp3",
+                        },
+                    }],
+                    "pagination": {"estimatedTotalHits": 1, "hasMore": False},
+                }, ensure_ascii=False).encode("utf-8")
+
+        def fake_urlopen(request, timeout):
+            requests.append((request, timeout))
+            return Response()
+
+        module.urlopen = fake_urlopen
+        rendered = module.render("東", {})
+        self.assertIn("東へ行く", rendered)
+        self.assertIn("east.webp", rendered)
+        self.assertIn("east.mp3", rendered)
+        self.assertIn("<audio controls", rendered)
+        self.assertEqual(requests[0][0].full_url, module.PUBLIC_SEARCH_URL)
+        self.assertIsNone(requests[0][0].get_header("Authorization"))
+        payload = json.loads(requests[0][0].data.decode("utf-8"))
+        self.assertEqual(payload["query"]["search"], "東")
+        self.assertEqual(payload["include"], ["media"])
+
+    def test_nadeshiko_api_key_uses_authenticated_public_api(self):
+        module = self._load_module(
+            PROJECT_ROOT / "search_engines" / "nadeshiko.py",
+            "nadeshiko_api_key_test",
+        )
+        requests = []
+
+        class Response:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+            def read(self, *_args):
+                return json.dumps({"segments": [], "pagination": {}}).encode("utf-8")
+
+        def fake_urlopen(request, timeout):
+            requests.append(request)
+            return Response()
+
+        module.urlopen = fake_urlopen
+        module.render("東", {"api_key": "nade_test"})
+        self.assertEqual(requests[0].full_url, module.API_URL)
+        self.assertEqual(requests[0].get_header("Authorization"), "Bearer nade_test")
+
 
     def test_massif_engine_uses_documented_json_endpoint(self):
         module = self._load_module(
