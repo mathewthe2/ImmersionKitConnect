@@ -11,6 +11,10 @@ from aqt.qt import (
 
 from ...engines.registry import get_engine_registry
 from .profiles import get_setting, set_setting
+from .search_engine_files import (
+    install_search_engine, remove_search_engine,
+    search_engine_installed, search_engine_state,
+)
 
 
 ENGINE_SETTINGS_KEY = "search_engine_settings"
@@ -19,25 +23,17 @@ logger = logging.getLogger("ImmersionKitConnect.kanji_map_installer")
 
 
 def _installed_kanji_map():
-    root = Path(mw.pm.profileFolder()) / "immersionkitconnect" / "plugins" / "kanji-map"
-    try:
-        import json
-        state = json.loads((root / "install.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    return state.get("version") == "6.3.1" and (root / "index.html").is_file()
+    return search_engine_installed("kanji-map")
 
 
 def _kanji_map_enabled():
-    if not _installed_kanji_map():
-        return False
-    try:
-        import json
-        root = Path(mw.pm.profileFolder()) / "immersionkitconnect" / "plugins" / "kanji-map"
-        state = json.loads((root / "install.json").read_text(encoding="utf-8"))
-        return bool(state.get("enabled", True))
-    except (OSError, ValueError):
-        return False
+    state = search_engine_state("kanji-map")
+    return bool(state and state.get("enabled", True))
+
+
+def _managed_update_available(package):
+    state = search_engine_state(package["id"]) or {}
+    return str(state.get("version", "")) != str(package.get("version", ""))
 
 
 def get_engine_settings(engine):
@@ -75,9 +71,7 @@ def set_engine_enabled(engine, enabled):
     if engine.id == "kanji-map":
         if not _installed_kanji_map():
             raise ValueError("Kanji Map must be installed before it can be enabled.")
-        import json
-        root = Path(mw.pm.profileFolder()) / "immersionkitconnect" / "plugins" / "kanji-map"
-        state_path = root / "install.json"
+        state_path = Path(mw.pm.profileFolder()) / "immersionkitconnect" / "search_engines" / "kanji-map" / "install.json"
         state = json.loads(state_path.read_text(encoding="utf-8"))
         state["enabled"] = bool(enabled)
         state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
@@ -193,10 +187,22 @@ class EnginesTab(QWidget):
             )
             controls.addWidget(enabled)
 
-            if engine.id == "kanji-map" and not installed:
-                install_button = QPushButton("Install", entry)
-                install_button.clicked.connect(self._install_kanji_map)
-                controls.addWidget(install_button)
+            if engine.id == "kanji-map":
+                if installed:
+                    package = self._kanji_map_package()
+                    update_button = QPushButton(
+                        "Update" if package and _managed_update_available(package) else "Reinstall",
+                        entry,
+                    )
+                    update_button.clicked.connect(self._install_kanji_map)
+                    controls.addWidget(update_button)
+                    remove_button = QPushButton("Uninstall", entry)
+                    remove_button.clicked.connect(self._uninstall_kanji_map)
+                    controls.addWidget(remove_button)
+                else:
+                    install_button = QPushButton("Install", entry)
+                    install_button.clicked.connect(self._install_kanji_map)
+                    controls.addWidget(install_button)
 
             settings_button = QPushButton("Settings", entry)
             settings_button.setEnabled(installed and bool(engine.settings))
@@ -215,61 +221,51 @@ class EnginesTab(QWidget):
 
         self.root.addStretch()
 
-    def _install_kanji_map(self):
-        from .plugins import get_manifest, PluginsTab
-        from aqt.qt import QMessageBox
-
-        stage = "loading bundled plugin manifest"
+    def _kanji_map_package(self):
+        manifest_path = Path(__file__).resolve().parents[2] / "search_engines" / "manifest.json"
         try:
-            # The remote registry is hosted on main. During development of this
-            # feature it cannot contain the Kanji Map entry until this PR merges.
-            # Read the manifest shipped with this add-on first.
-            manifest_path = Path(__file__).resolve().parents[2] / "plugins" / "manifest.json"
-            manifest = None
-            if manifest_path.is_file():
-                with manifest_path.open("r", encoding="utf-8") as source:
-                    manifest = json.load(source)
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return next((item for item in manifest.get("search_engines", [])
+                     if item.get("id") == "kanji-map"), None)
 
-            stage = "finding Kanji Map package in plugin manifest"
-            plugin = next(
-                (
-                    item for item in (manifest or {}).get("plugins", [])
-                    if item.get("id") == "kanji-map"
-                ),
-                None,
-            )
-
-            # Keep compatibility with installations where the bundled
-            # manifest is absent or older than the remote registry.
-            if plugin is None:
-                manifest = get_manifest(use_cache=False)
-                plugin = next(
-                    (
-                        item for item in manifest.get("plugins", [])
-                        if item.get("id") == "kanji-map"
-                    ),
-                    None,
-                )
-            if plugin is None:
-                raise ValueError(
-                    "Kanji Map is missing from both the bundled and remote plugin manifests."
-                )
-
-            stage = "starting package installation"
-            manager = PluginsTab(self)
-            manager.install_plugin(plugin)
+    def _install_kanji_map(self):
+        from aqt.qt import Qt, QProgressDialog, QMessageBox
+        package = self._kanji_map_package()
+        if package is None:
+            QMessageBox.warning(self, "Kanji Map", "Kanji Map package is missing from the search-engine manifest.")
+            return
+        progress = QProgressDialog("Preparing Kanji Map…", "Cancel", 0, 100, self)
+        progress.setWindowTitle("Installing search engine")
+        progress.setWindowModality(Qt.WindowModality.WindowModal)
+        progress.setMinimumDuration(0)
+        progress.setAutoClose(False)
+        progress.setAutoReset(False)
+        try:
+            install_search_engine(package, progress)
+            self.refresh()
+            QMessageBox.information(self, "Search engine installed", "Kanji Map is installed under Local Files → Search Engines.")
+        except InterruptedError:
+            QMessageBox.information(self, "Installation cancelled", "The installation was cancelled.")
         except Exception as error:
-            logger.exception(
-                "Kanji Map install action failed during %s: %s", stage, error
-            )
-            QMessageBox.warning(
-                self,
-                "Kanji Map installation failed",
-                "Could not install Kanji Map.\n\nStage: {}\nError: {}\n\n"
-                "Full traceback was written to the Anki debug log/console."
-                .format(stage, error),
-            )
-        self.refresh()
+            logger.exception("Kanji Map search engine installation failed: %s", error)
+            QMessageBox.critical(self, "Search engine installation failed", str(error))
+        finally:
+            progress.close()
+
+    def _uninstall_kanji_map(self):
+        from aqt.qt import QMessageBox
+        answer = QMessageBox.question(self, "Uninstall Kanji Map",
+            "Remove the locally installed Kanji Map search engine files?")
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            remove_search_engine("kanji-map")
+            self.refresh()
+            QMessageBox.information(self, "Search engine uninstalled", "Kanji Map files were removed.")
+        except Exception as error:
+            QMessageBox.critical(self, "Uninstall failed", str(error))
 
     def _open_settings(self, engine):
         self._settings_dialog = EngineSettingsDialog(engine, self)
