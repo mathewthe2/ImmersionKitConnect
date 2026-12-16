@@ -162,8 +162,17 @@ class ReviewerDictionaryPopup(QDialog):
         self.title_label.setObjectName("ik-popup-title")
         header_layout.addWidget(self.title_label, 1)
 
+        # When Kanji Map is active the native navigation controls are hidden,
+        # but keep the selector at its normal compact, right-aligned position.
+        # Without this stretch, QComboBox expands to fill the entire header.
+        self.engine_selector_spacer = QWidget(header)
+        header_layout.addWidget(self.engine_selector_spacer, 1)
+
         self.engine_select = QComboBox(header)
         self.engine_select.setToolTip("Select a custom lookup engine.")
+        self.engine_select.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToContents
+        )
         self.engine_select.currentIndexChanged.connect(self._on_engine_changed)
         header_layout.addWidget(self.engine_select)
 
@@ -517,6 +526,7 @@ class ReviewerDictionaryPopup(QDialog):
         self.forward_button.setVisible(show_navigation)
         self.title_label.setVisible(show_navigation)
         self.close_button.setVisible(show_navigation)
+        self.engine_selector_spacer.setVisible(not show_navigation)
         self.engine_select.setVisible(True)
 
     def _on_engine_changed(self, index):
