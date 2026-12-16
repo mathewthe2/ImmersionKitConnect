@@ -18,7 +18,14 @@ DOWNLOAD_CHUNK_SIZE = 1024 * 1024
 def search_engine_dir(engine_id):
     if not engine_id or not engine_id.replace("-", "").replace("_", "").isalnum():
         raise ValueError("Invalid search engine id.")
-    return Path(mw.pm.profileFolder()) / "immersionkitconnect" / "search_engines" / engine_id
+    base = Path(mw.pm.profileFolder()) / "immersionkitconnect"
+    target = base / "search_engines" / engine_id
+    # Migrate earlier Kanji Map installations from the old plugin-owned path.
+    legacy = base / "plugins" / engine_id
+    if engine_id == "kanji-map" and not target.exists() and legacy.is_dir():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        legacy.rename(target)
+    return target
 
 
 def search_engine_state(engine_id):
