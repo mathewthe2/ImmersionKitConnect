@@ -125,18 +125,7 @@ def render(query, settings):
     escaped_src = html.escape(src, quote=True)
     return (
         "<div class='ik-kanji-map'>"
-        "<nav style='display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px'>"
-        "<button data-tab='kanji'>Kanji</button>"
-        "<button data-tab='radical'>Radical</button>"
-        "<button data-tab='examples'>Examples</button>"
-        "<button data-tab='graph'>Graph</button>"
-        "</nav>"
         "<iframe id='ik-kanji-map-frame' title='Kanji Map' src='{}' "
         "style='display:block;width:100%;height:700px;border:0'></iframe>"
         "</div>"
-        "<script>(function(){{const frame=document.getElementById('ik-kanji-map-frame');"
-        "document.querySelectorAll('.ik-kanji-map [data-tab]').forEach(button=>{{"
-        "button.addEventListener('click',()=>{{const url=new URL(frame.src);"
-        "url.searchParams.set('tab',button.dataset.tab);frame.src=url.href;"
-        "}});}});}})();</script>"
     ).format(escaped_src)
