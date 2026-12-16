@@ -7,7 +7,6 @@ files in Anki's normal add-on directory rather than nesting them in this add-on.
 import json
 import logging
 import os
-import traceback
 import tempfile
 import urllib.request
 import zipfile
@@ -121,166 +120,6 @@ def _validate_plugin(plugin):
         plugin.get("anki_addon_id", "")
     ).isdigit():
         raise ValueError("Anki add-on packages require a numeric Anki add-on id.")
-
-
-def _managed_static_dir(plugin):
-    plugin_id = str(plugin.get("id", ""))
-    if not plugin_id or not plugin_id.replace("-", "").replace("_", "").isalnum():
-        raise ValueError("Invalid managed package id.")
-    return Path(mw.pm.profileFolder()) / "immersionkitconnect" / "plugins" / plugin_id
-
-
-def _managed_static_state_path(plugin):
-    return _managed_static_dir(plugin) / "install.json"
-
-
-def _installed_managed_static(plugin):
-    target = _managed_static_dir(plugin)
-    try:
-        state = json.loads(_managed_static_state_path(plugin).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    return (
-        bool(state.get("version"))
-        and (target / "index.html").is_file()
-    )
-
-
-def _managed_static_update_available(plugin):
-    if not _installed_managed_static(plugin):
-        return False
-    try:
-        state = json.loads(_managed_static_state_path(plugin).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    return str(state.get("version", "")) != str(plugin.get("version", ""))
-
-
-def _install_managed_static(plugin, progress):
-    from datetime import datetime, timezone
-    stage = "preparing install directory"
-    target = _managed_static_dir(plugin)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    fd, archive_path = tempfile.mkstemp(prefix="ik-static-", suffix=".zip", dir=str(target.parent))
-    os.close(fd)
-    staging = target.parent / ("." + target.name + "-staging")
-    backup = target.parent / ("." + target.name + "-backup")
-    request = urllib.request.Request(
-        plugin["source_url"],
-        headers={"User-Agent": "ImmersionKitConnect-PluginManager"},
-    )
-    try:
-        stage = "downloading package"
-        with urllib.request.urlopen(request, timeout=180) as response, open(archive_path, "wb") as output:
-            total = int(response.headers.get("Content-Length", "0") or 0)
-            received = 0
-            while True:
-                chunk = response.read(DOWNLOAD_CHUNK_SIZE)
-                if not chunk:
-                    break
-                output.write(chunk)
-                received += len(chunk)
-                progress.setRange(0, 100 if total else 0)
-                if total:
-                    progress.setValue(min(70, int(received * 70 / total)))
-                progress.setLabelText(
-                    "Downloading {} ({:.1f} MB)".format(plugin["name"], received / 1048576)
-                )
-                from aqt.qt import QApplication
-                QApplication.processEvents()
-                if progress.wasCanceled():
-                    raise InterruptedError("Plugin installation cancelled.")
-
-        stage = "validating package archive"
-        progress.setRange(0, 100)
-        progress.setValue(70)
-        progress.setLabelText("Validating {} package…".format(plugin["name"]))
-        from aqt.qt import QApplication
-        QApplication.processEvents()
-        if progress.wasCanceled():
-            raise InterruptedError("Plugin installation cancelled.")
-        with zipfile.ZipFile(archive_path) as archive:
-            # Reading each member to EOF during extraction below also verifies its
-            # CRC. Doing this here with testzip() would scan the entire 128 MB
-            # archive without yielding to the UI or updating progress.
-            members = archive.infolist()
-            total_size = sum(member.file_size for member in members)
-            if total_size > 1024 * 1024 * 1024:
-                raise ValueError("Package expands beyond the 1 GiB installation limit.")
-            if any(
-                Path(member.filename).is_absolute()
-                or ".." in Path(member.filename).parts
-                for member in members
-            ):
-                raise ValueError("Package contains an unsafe archive path.")
-            if "index.html" not in {Path(member.filename).as_posix() for member in members}:
-                raise ValueError(
-                    "Package is missing index.html at the archive root; "
-                    "the release asset may not be the expected static-site package."
-                )
-            stage = "extracting package"
-            progress.setValue(72)
-            progress.setLabelText("Extracting {} package…".format(plugin["name"]))
-            QApplication.processEvents()
-            if progress.wasCanceled():
-                raise InterruptedError("Plugin installation cancelled.")
-            if staging.exists():
-                shutil.rmtree(staging)
-            staging.mkdir(parents=True)
-            extracted = 0
-            extract_total = max(total_size, 1)
-            for member in members:
-                if member.is_dir():
-                    continue
-                destination = staging / Path(member.filename)
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                with archive.open(member) as source, open(destination, "wb") as output:
-                    while True:
-                        chunk = source.read(DOWNLOAD_CHUNK_SIZE)
-                        if not chunk:
-                            break
-                        output.write(chunk)
-                        extracted += len(chunk)
-                        progress.setValue(72 + int(26 * extracted / extract_total))
-                        progress.setLabelText(
-                            "Extracting {} ({:.1f}/{:.1f} MB)".format(
-                                plugin["name"], extracted / 1048576, total_size / 1048576
-                            )
-                        )
-                        QApplication.processEvents()
-                        if progress.wasCanceled():
-                            raise InterruptedError("Plugin installation cancelled.")
-        stage = "writing installation metadata"
-        state = {
-            "id": plugin["id"],
-            "version": plugin["version"],
-            "enabled": bool(plugin.get("enabled_by_default", True)),
-            "installed_at": datetime.now(timezone.utc).isoformat(),
-        }
-        (staging / "install.json").write_text(
-            json.dumps(state, indent=2) + "\n", encoding="utf-8"
-        )
-        stage = "replacing installed package"
-        if backup.exists():
-            shutil.rmtree(backup)
-        if target.exists():
-            target.rename(backup)
-        staging.rename(target)
-        if backup.exists():
-            shutil.rmtree(backup)
-        progress.setValue(100)
-    except Exception as error:
-        _log_install_failure(stage, plugin, error)
-        if staging.exists():
-            shutil.rmtree(staging, ignore_errors=True)
-        if backup.exists() and not target.exists():
-            backup.rename(target)
-        raise
-    finally:
-        try:
-            os.remove(archive_path)
-        except OSError:
-            pass
 
 
 def _managed_mecab_dir():
@@ -404,12 +243,6 @@ def _remove_managed_mecab(plugin):
         shutil.rmtree(directory)
 
 
-def _remove_managed_static(plugin):
-    directory = _managed_static_dir(plugin)
-    if directory.exists():
-        shutil.rmtree(directory)
-
-
 class _ManifestRefreshWorker(QThread):
     finished_manifest = pyqtSignal(object, object)
 
@@ -504,7 +337,11 @@ class PluginsTab(QWidget):
             "{} plugin(s) available · registry refreshed".format(len(self._plugins))
         )
     def _populate(self, manifest):
-        self._plugins = manifest.get("plugins", [])
+        self._plugins = [
+            plugin for plugin in manifest.get("plugins", [])
+            if plugin.get("id") != "kanji-map"
+            and plugin.get("package_type") != "managed_static"
+        ]
         self.table.setRowCount(len(self._plugins))
         for row, plugin in enumerate(self._plugins):
             name = QTableWidgetItem(plugin["name"])
@@ -592,40 +429,6 @@ class PluginsTab(QWidget):
             self._run_managed_install(plugin)
             return
         QMessageBox.warning(self, 'Plugin installer', 'There is no installer for this package type.')
-
-    def _run_managed_static_install(self, plugin):
-        progress = QProgressDialog(
-            "Preparing {}…".format(plugin["name"]), "Cancel", 0, 100, self
-        )
-        progress.setWindowTitle("Installing plugin")
-        progress.setWindowModality(Qt.WindowModality.WindowModal)
-        progress.setMinimumDuration(0)
-        progress.setAutoClose(False)
-        progress.setAutoReset(False)
-        try:
-            _install_managed_static(plugin, progress)
-            self._populate({"plugins": self._plugins})
-            QMessageBox.information(
-                self,
-                "Plugin installed",
-                "{} is installed inside the Anki profile. No restart is required.".format(
-                    plugin["name"]
-                ),
-            )
-        except InterruptedError:
-            QMessageBox.information(self, "Installation cancelled", "The download was cancelled.")
-        except Exception as error:
-            _log_install_failure("install dialog", plugin, error)
-            details = traceback.format_exc()
-            QMessageBox.critical(
-                self,
-                "Plugin installation failed",
-                "Could not install {}.\\n\\nStage: {}\\nError: {}\\n\\n"
-                "Full traceback was written to the Anki debug log/console."
-                .format(plugin["name"], "see Anki debug log", error),
-            )
-        finally:
-            progress.close()
 
     def _run_managed_install(self, plugin):
         progress = QProgressDialog('Preparing {}…'.format(plugin['name']), 'Cancel', 0, 100, self)
