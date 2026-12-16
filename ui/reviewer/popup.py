@@ -2,7 +2,8 @@ import json
 import html
 from collections import OrderedDict
 from html.parser import HTMLParser
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlparse, quote
+from pathlib import Path
 
 from aqt import mw
 from aqt.qt import (
@@ -114,6 +115,7 @@ class ReviewerDictionaryPopup(QDialog):
         self._active_engine_id = "dictionary"
         self._massif_max_results = 0
         self._massif_loading = False
+        self._kanji_map_view = "kanji"
         self._engine_registry = get_engine_registry()
         self._engine_by_index = []
         self._history = []
@@ -512,10 +514,35 @@ class ReviewerDictionaryPopup(QDialog):
         if self._current_word:
             self.lookup(self._current_word, add_history=False)
 
+    def _render_kanji_map(self, word):
+        root = Path(mw.pm.profileFolder()) / "immersionkitconnect" / "plugins" / "kanji-map"
+        index = root / "index.html"
+        try:
+            import json
+            state = json.loads((root / "install.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return "<p>Kanji Map is not installed. Install it from Search Engines settings.</p>"
+        if state.get("version") != "6.3.1" or not index.is_file():
+            return "<p>Kanji Map is not installed or has an incompatible version.</p>"
+        view = self._kanji_map_view
+        if view not in ("kanji", "radical", "examples", "graph"):
+            view = "kanji"
+        engine = self._engine_registry.get("kanji-map")
+        settings = get_engine_settings(engine) if engine else {}
+        graph_style = str(settings.get("graph_style", "3D")).lower()
+        if graph_style not in ("2d", "3d"):
+            graph_style = "3d"
+        particles = "1" if settings.get("arrow_particles", True) else "0"
+        url = "file:///" + quote(str(index.resolve()).replace(chr(92), "/"), safe="/:")
+        url += "?view=" + view + "&graph_style=" + graph_style + "&arrow_particles=" + particles
+        return "<iframe title='Kanji Map' src='{}' style='display:block;width:100%;height:100%;min-height:720px;border:0;background:transparent'></iframe>".format(html.escape(url, quote=True))
+
     def _render_active_engine_body(self, word, engine_id=None):
         engine_id = engine_id or self._active_engine_id
         if engine_id == "dictionary":
             return self._render_lookup_body(word)
+        if engine_id == "kanji-map":
+            return self._render_kanji_map(word)
         engine = self._engine_registry.get(engine_id)
         if engine is None or not is_engine_enabled(engine):
             return "<p>The selected lookup engine is unavailable or disabled.</p>"
