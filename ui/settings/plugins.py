@@ -5,7 +5,9 @@ installer uses Anki's native add-on download/install path, keeping third-party
 files in Anki's normal add-on directory rather than nesting them in this add-on.
 """
 import json
+import logging
 import os
+import traceback
 import tempfile
 import urllib.request
 import zipfile
@@ -39,6 +41,18 @@ MANIFEST_UPDATED_KEY = "plugin_manifest_updated"
 PLUGIN_STATE_KEY = "plugin_states"
 MANIFEST_TIMEOUT_SECONDS = 15
 DOWNLOAD_CHUNK_SIZE = 1024 * 1024
+logger = logging.getLogger("ImmersionKitConnect.kanji_map_installer")
+
+
+def _log_install_failure(stage, plugin, error):
+    """Write a complete diagnostic to Anki's Python log/console."""
+    logger.exception(
+        "Kanji Map installation failed during %s (plugin=%r, source_url=%r): %s",
+        stage,
+        plugin.get("id"),
+        plugin.get("source_url"),
+        error,
+    )
 
 
 def _global_config():
@@ -134,6 +148,7 @@ def _installed_managed_static(plugin):
 
 def _install_managed_static(plugin, progress):
     from datetime import datetime, timezone
+    stage = "preparing install directory"
     target = _managed_static_dir(plugin)
     target.parent.mkdir(parents=True, exist_ok=True)
     fd, archive_path = tempfile.mkstemp(prefix="ik-static-", suffix=".zip", dir=str(target.parent))
@@ -145,6 +160,7 @@ def _install_managed_static(plugin, progress):
         headers={"User-Agent": "ImmersionKitConnect-PluginManager"},
     )
     try:
+        stage = "downloading package"
         with urllib.request.urlopen(request, timeout=180) as response, open(archive_path, "wb") as output:
             total = int(response.headers.get("Content-Length", "0") or 0)
             received = 0
@@ -163,6 +179,7 @@ def _install_managed_static(plugin, progress):
                 if progress.wasCanceled():
                     raise InterruptedError("Plugin installation cancelled.")
 
+        stage = "validating package archive"
         with zipfile.ZipFile(archive_path) as archive:
             bad_member = archive.testzip()
             if bad_member:
@@ -178,7 +195,11 @@ def _install_managed_static(plugin, progress):
             ):
                 raise ValueError("Package contains an unsafe archive path.")
             if "index.html" not in {Path(member.filename).as_posix() for member in members}:
-                raise ValueError("Package is missing index.html.")
+                raise ValueError(
+                    "Package is missing index.html at the archive root; "
+                    "the release asset may not be the expected static-site package."
+                )
+            stage = "extracting package"
             if staging.exists():
                 shutil.rmtree(staging)
             staging.mkdir(parents=True)
@@ -189,6 +210,7 @@ def _install_managed_static(plugin, progress):
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 with archive.open(member) as source, open(destination, "wb") as output:
                     shutil.copyfileobj(source, output, length=1024 * 1024)
+        stage = "writing installation metadata"
         state = {
             "id": plugin["id"],
             "version": plugin["version"],
@@ -198,6 +220,7 @@ def _install_managed_static(plugin, progress):
         (staging / "install.json").write_text(
             json.dumps(state, indent=2) + "\n", encoding="utf-8"
         )
+        stage = "replacing installed package"
         if backup.exists():
             shutil.rmtree(backup)
         if target.exists():
@@ -206,7 +229,8 @@ def _install_managed_static(plugin, progress):
         if backup.exists():
             shutil.rmtree(backup)
         progress.setValue(100)
-    except Exception:
+    except Exception as error:
+        _log_install_failure(stage, plugin, error)
         if staging.exists():
             shutil.rmtree(staging, ignore_errors=True)
         if backup.exists() and not target.exists():
@@ -542,10 +566,14 @@ class PluginsTab(QWidget):
         except InterruptedError:
             QMessageBox.information(self, "Installation cancelled", "The download was cancelled.")
         except Exception as error:
+            _log_install_failure("install dialog", plugin, error)
+            details = traceback.format_exc()
             QMessageBox.critical(
                 self,
                 "Plugin installation failed",
-                "Could not install {}.\\n\\n{}".format(plugin["name"], error),
+                "Could not install {}.\\n\\nStage: {}\\nError: {}\\n\\n"
+                "Full traceback was written to the Anki debug log/console."
+                .format(plugin["name"], "see Anki debug log", error),
             )
         finally:
             progress.close()
