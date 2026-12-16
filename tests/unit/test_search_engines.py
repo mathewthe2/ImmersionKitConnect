@@ -121,6 +121,150 @@ class SearchEnginesTest(unittest.TestCase):
             self.base.validate_engine_module(invalid)
 
 
+    def test_nadeshiko_engine_uses_bearer_search_api_and_renders_media(self):
+        module = self._load_module(
+            PROJECT_ROOT / "search_engines" / "nadeshiko.py",
+            "nadeshiko_engine_test",
+        )
+        engine = self.base.validate_engine_module(module)
+        self.assertEqual(engine.id, "nadeshiko")
+        self.assertEqual(engine.defaults()["limit"], 10)
+        self.assertEqual(engine.defaults()["api_key"], "")
+        self.assertEqual(engine.settings[0].kind, "password")
+
+        requests = []
+
+        class Response:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+            def read(self, *_args):
+                return json.dumps({
+                    "segments": [{
+                        "mediaPublicId": "steins-gate",
+                        "episode": 1,
+                        "startTimeMs": 62340,
+                        "textJa": {"content": "彼女に会いたい"},
+                        "textEn": {"content": "I want to see her"},
+                        "urls": {
+                            "imageUrl": "https://cdn.example.com/scene.webp",
+                            "audioUrl": "https://cdn.example.com/audio.mp3",
+                            "videoUrl": "https://cdn.example.com/video.mp4",
+                        },
+                    }],
+                    "pagination": {
+                        "estimatedTotalHits": 12,
+                        "estimatedTotalHitsRelation": "EXACT",
+                        "hasMore": True,
+                        "cursor": "next",
+                    },
+                }, ensure_ascii=False).encode("utf-8")
+
+        def fake_urlopen(request, timeout):
+            requests.append((request, timeout))
+            return Response()
+
+        module.urlopen = fake_urlopen
+        rendered = module.render("彼女", {"api_key": "nade_test", "limit": 7})
+        self.assertIn("彼女に会いたい", rendered)
+        self.assertIn("I want to see her", rendered)
+        self.assertIn("scene.webp", rendered)
+        self.assertIn("audio.mp3", rendered)
+        self.assertIn("<audio controls", rendered)
+        self.assertIn("video.mp4", rendered)
+        self.assertEqual(requests[0][1], 15)
+        self.assertEqual(requests[0][0].get_header("Authorization"), "Bearer nade_test")
+        payload = json.loads(requests[0][0].data.decode("utf-8"))
+        self.assertEqual(payload["query"]["search"], "彼女")
+        self.assertEqual(payload["take"], 7)
+        self.assertEqual(payload["include"], ["media"])
+
+    def test_nadeshiko_engine_escapes_text_and_rejects_unsafe_media_urls(self):
+        module = self._load_module(
+            PROJECT_ROOT / "search_engines" / "nadeshiko.py",
+            "nadeshiko_escape_test",
+        )
+        rendered = module._render_segment({
+            "textJa": {"content": "<script>alert(1)</script>"},
+            "textEn": {"content": "<img src=x onerror=alert(1)>"},
+            "urls": {
+                "imageUrl": "javascript:alert(1)",
+                "audioUrl": "data:text/html,evil",
+            },
+        })
+        self.assertNotIn("<script>", rendered)
+        self.assertNotIn("<img", rendered)
+        self.assertNotIn("javascript:", rendered)
+        self.assertNotIn("data:text/html", rendered)
+        self.assertNotIn("<audio controls", rendered)
+
+    def test_nadeshiko_engine_searches_without_api_key(self):
+        module = self._load_module(
+            PROJECT_ROOT / "search_engines" / "nadeshiko.py",
+            "nadeshiko_anonymous_test",
+        )
+        requests = []
+
+        class Response:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+            def read(self, *_args):
+                return json.dumps({
+                    "segments": [{
+                        "textJa": {"content": "東へ行く"},
+                        "textEn": {"content": "Go east"},
+                        "urls": {
+                            "imageUrl": "https://cdn.example.com/east.webp",
+                            "audioUrl": "https://cdn.example.com/east.mp3",
+                        },
+                    }],
+                    "pagination": {"estimatedTotalHits": 1, "hasMore": False},
+                }, ensure_ascii=False).encode("utf-8")
+
+        def fake_urlopen(request, timeout):
+            requests.append((request, timeout))
+            return Response()
+
+        module.urlopen = fake_urlopen
+        rendered = module.render("東", {})
+        self.assertIn("東へ行く", rendered)
+        self.assertIn("east.webp", rendered)
+        self.assertIn("east.mp3", rendered)
+        self.assertIn("<audio controls", rendered)
+        self.assertEqual(requests[0][0].full_url, module.PUBLIC_SEARCH_URL)
+        self.assertIsNone(requests[0][0].get_header("Authorization"))
+        payload = json.loads(requests[0][0].data.decode("utf-8"))
+        self.assertEqual(payload["query"]["search"], "東")
+        self.assertEqual(payload["include"], ["media"])
+
+    def test_nadeshiko_api_key_uses_authenticated_public_api(self):
+        module = self._load_module(
+            PROJECT_ROOT / "search_engines" / "nadeshiko.py",
+            "nadeshiko_api_key_test",
+        )
+        requests = []
+
+        class Response:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+            def read(self, *_args):
+                return json.dumps({"segments": [], "pagination": {}}).encode("utf-8")
+
+        def fake_urlopen(request, timeout):
+            requests.append(request)
+            return Response()
+
+        module.urlopen = fake_urlopen
+        module.render("東", {"api_key": "nade_test"})
+        self.assertEqual(requests[0].full_url, module.API_URL)
+        self.assertEqual(requests[0].get_header("Authorization"), "Bearer nade_test")
+
+
     def test_massif_engine_uses_documented_json_endpoint(self):
         module = self._load_module(
             PROJECT_ROOT / "search_engines" / "massif.py",
