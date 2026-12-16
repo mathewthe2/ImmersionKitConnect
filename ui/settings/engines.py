@@ -1,4 +1,7 @@
 """Search-engine list with compact entries and dedicated settings dialogs."""
+from pathlib import Path
+
+from aqt import mw
 from aqt.qt import (
     QCheckBox, QComboBox, QDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
     QPushButton, QSpinBox, QVBoxLayout, QWidget,
@@ -10,6 +13,28 @@ from .profiles import get_setting, set_setting
 
 ENGINE_SETTINGS_KEY = "search_engine_settings"
 ENGINE_ENABLED_KEY = "search_engine_enabled"
+
+
+def _installed_kanji_map():
+    root = Path(mw.pm.profileFolder()) / "immersionkitconnect" / "plugins" / "kanji-map"
+    try:
+        import json
+        state = json.loads((root / "install.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return state.get("version") == "6.3.1" and (root / "index.html").is_file()
+
+
+def _kanji_map_enabled():
+    if not _installed_kanji_map():
+        return False
+    try:
+        import json
+        root = Path(mw.pm.profileFolder()) / "immersionkitconnect" / "plugins" / "kanji-map"
+        state = json.loads((root / "install.json").read_text(encoding="utf-8"))
+        return bool(state.get("enabled", True))
+    except (OSError, ValueError):
+        return False
 
 
 def get_engine_settings(engine):
@@ -38,10 +63,22 @@ def get_engine_enabled():
 
 
 def is_engine_enabled(engine):
+    if engine.id == "kanji-map":
+        return _kanji_map_enabled()
     return bool(get_engine_enabled().get(engine.id, engine.enabled_by_default))
 
 
 def set_engine_enabled(engine, enabled):
+    if engine.id == "kanji-map":
+        if not _installed_kanji_map():
+            raise ValueError("Kanji Map must be installed before it can be enabled.")
+        import json
+        root = Path(mw.pm.profileFolder()) / "immersionkitconnect" / "plugins" / "kanji-map"
+        state_path = root / "install.json"
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        state["enabled"] = bool(enabled)
+        state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+        return
     stored = dict(get_engine_enabled())
     stored[engine.id] = bool(enabled)
     set_setting(ENGINE_ENABLED_KEY, stored)
@@ -145,14 +182,21 @@ class EnginesTab(QWidget):
             controls.addWidget(name, 1)
 
             enabled = QCheckBox("Enabled", entry)
-            enabled.setChecked(is_engine_enabled(engine))
+            installed = _installed_kanji_map() if engine.id == "kanji-map" else True
+            enabled.setEnabled(installed)
+            enabled.setChecked(is_engine_enabled(engine) if installed else False)
             enabled.toggled.connect(
                 lambda value, item=engine: set_engine_enabled(item, value)
             )
             controls.addWidget(enabled)
 
+            if engine.id == "kanji-map" and not installed:
+                install_button = QPushButton("Install", entry)
+                install_button.clicked.connect(self._install_kanji_map)
+                controls.addWidget(install_button)
+
             settings_button = QPushButton("Settings", entry)
-            settings_button.setEnabled(bool(engine.settings))
+            settings_button.setEnabled(installed and bool(engine.settings))
             settings_button.clicked.connect(
                 lambda _checked=False, item=engine: self._open_settings(item)
             )
@@ -167,6 +211,21 @@ class EnginesTab(QWidget):
             self.root.addWidget(entry)
 
         self.root.addStretch()
+
+    def _install_kanji_map(self):
+        from .plugins import get_manifest, PluginsTab
+        try:
+            manifest = get_manifest()
+            plugin = next(
+                item for item in manifest.get("plugins", [])
+                if item.get("id") == "kanji-map"
+            )
+            manager = PluginsTab(self)
+            manager.install_plugin(plugin)
+        except Exception as error:
+            from aqt.qt import QMessageBox
+            QMessageBox.warning(self, "Kanji Map", "Could not install Kanji Map: {}".format(error))
+        self.refresh()
 
     def _open_settings(self, engine):
         self._settings_dialog = EngineSettingsDialog(engine, self)
