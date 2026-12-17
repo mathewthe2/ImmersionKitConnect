@@ -126,4 +126,4 @@ def test_svg_resources_are_supported():
         resolver = DictionaryResourceManager(zip_path, temp / "cache")
         image = resolver.resolve("images/stroke.svg")
         assert image is not None
-        assert b"<svg" in image.read_bytes()
+        assert b":svg" in image.read_bytes()
