@@ -118,7 +118,7 @@ class DictionaryRepository:
         values_sql = ", ".join("(?, %d)" % i for i in range(len(candidates)))
         query = """
             WITH candidates(word, position) AS (VALUES {values_sql})
-            SELECT term, reading, definition_json, title, t.source_id
+            SELECT term, reading, definition_json, title, source_id
             FROM (
                 SELECT t.id AS entry_id, t.term AS term, t.reading AS reading,
                     t.definition_json AS definition_json, s.title AS title,

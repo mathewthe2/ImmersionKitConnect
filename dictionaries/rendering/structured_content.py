@@ -263,9 +263,13 @@ class StructuredContentRenderer:
             # source-ID-scoped localhost resource URL (YomiLens pattern).
             image_path = node.get("path")
             if isinstance(image_path, str) and image_path.strip():
-                src = "__IK_RESOURCE__" + escape_text(image_path) + "__"
+                src = "__IK_RESOURCE__" + image_path + "__"
             else:
-                src = sanitize_url(node.get("src"), allow_data=True)
+                image_src = node.get("src")
+                if isinstance(image_src, str) and not urlparse(image_src).scheme and not image_src.startswith("/"):
+                    src = "__IK_RESOURCE__" + image_src + "__"
+                else:
+                    src = sanitize_url(image_src, allow_data=True)
 
             if src:
                 attributes.append(

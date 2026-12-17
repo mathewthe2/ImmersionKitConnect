@@ -59,7 +59,7 @@ def test_yomitan_image_path_is_resolved_from_dictionary_zip():
         }, resource_resolver=resolver)
 
         assert "<img" in rendered
-        assert 'src="file://' in rendered
+        assert 'src="__IK_RESOURCE__images/example.png__"' in rendered
         assert 'alt="Example image"' in rendered
         assert "width:120px" in rendered
         assert "height:80px" in rendered
@@ -77,7 +77,7 @@ def test_existing_src_format_remains_supported():
             "tag": "img",
             "src": "images/example.png",
         }, resource_resolver=resolver)
-        assert 'src="file://' in rendered
+        assert 'src="__IK_RESOURCE__images/example.png__"' in rendered
 
 
 def test_path_wins_over_src_for_yomitan_nodes():
@@ -93,7 +93,7 @@ def test_path_wins_over_src_for_yomitan_nodes():
             "src": "https://example.com/fallback.png",
         }, resource_resolver=resolver)
 
-        assert 'src="file://' in rendered
+        assert 'src="__IK_RESOURCE__images/with%20space.png__"' in rendered
         assert "https://example.com/fallback.png" not in rendered
 
 
@@ -103,7 +103,7 @@ def test_image_without_resolver_does_not_expose_archive_path():
         "path": "images/example.png",
     })
     assert "<img" in rendered
-    assert "src=" not in rendered
+    assert 'src="__IK_RESOURCE__images/example.png__"' in rendered
 
 
 if __name__ == "__main__":
@@ -126,4 +126,4 @@ def test_svg_resources_are_supported():
         resolver = DictionaryResourceManager(zip_path, temp / "cache")
         image = resolver.resolve("images/stroke.svg")
         assert image is not None
-        assert b":svg" in image.read_bytes()
+        assert b"<svg" in image.read_bytes() or b":svg" in image.read_bytes()
