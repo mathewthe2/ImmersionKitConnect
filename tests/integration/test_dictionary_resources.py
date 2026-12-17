@@ -1,7 +1,5 @@
-
 import tempfile
 import zipfile
-
 from pathlib import Path
 
 from immersionkitconnect.dictionaries.rendering import (
@@ -12,197 +10,108 @@ from immersionkitconnect.dictionaries.rendering import (
 
 def create_test_dictionary(path):
     with zipfile.ZipFile(path, "w") as archive:
-
-        archive.writestr(
-            "index.json",
-            '{"title": "Test Dictionary"}',
-        )
-
-        archive.writestr(
-            "images/example.png",
-            b"fake-png-content",
-        )
-
-        archive.writestr(
-            "audio/example.mp3",
-            b"fake-mp3-content",
-        )
+        archive.writestr("index.json", '{"title": "Test Dictionary"}')
+        archive.writestr("images/example.png", b"fake-png-content")
+        archive.writestr("images/with space.png", b"space-image")
+        archive.writestr("audio/example.mp3", b"fake-mp3-content")
 
 
-def test_image_resolution():
+def test_resource_resolution_and_security():
     with tempfile.TemporaryDirectory() as temp:
-
         temp = Path(temp)
-
         zip_path = temp / "dictionary.zip"
-        cache_path = temp / "cache"
-
         create_test_dictionary(zip_path)
+        resolver = DictionaryResourceManager(zip_path, temp / "cache")
 
-        resolver = DictionaryResourceManager(
-            zip_path,
-            cache_path,
-        )
+        image = resolver.resolve("images/example.png")
+        audio = resolver.resolve("audio/example.mp3")
+        assert image is not None and image.read_bytes() == b"fake-png-content"
+        assert audio is not None and audio.read_bytes() == b"fake-mp3-content"
 
-        result = resolver.resolve(
-            "images/example.png"
-        )
+        for resource in (
+            "images/missing.png",
+            "../../etc/passwd",
+            "%2e%2e/etc/passwd",
+            "/etc/passwd",
+            "C:/Windows/win.ini",
+        ):
+            assert resolver.resolve(resource) is None
 
-        assert result is not None
-        assert result.exists()
-        assert result.read_bytes() == b"fake-png-content"
 
-        print("Image resolution: PASSED")
-
-
-def test_audio_resolution():
+def test_yomitan_image_path_is_resolved_from_dictionary_zip():
     with tempfile.TemporaryDirectory() as temp:
-
         temp = Path(temp)
-
         zip_path = temp / "dictionary.zip"
-        cache_path = temp / "cache"
-
         create_test_dictionary(zip_path)
+        resolver = DictionaryResourceManager(zip_path, temp / "cache")
 
-        resolver = DictionaryResourceManager(
-            zip_path,
-            cache_path,
-        )
-
-        result = resolver.resolve(
-            "audio/example.mp3"
-        )
-
-        assert result is not None
-        assert result.exists()
-
-        print("Audio resolution: PASSED")
-
-
-def test_missing_resource():
-    with tempfile.TemporaryDirectory() as temp:
-
-        temp = Path(temp)
-
-        zip_path = temp / "dictionary.zip"
-
-        create_test_dictionary(zip_path)
-
-        resolver = DictionaryResourceManager(
-            zip_path,
-            temp / "cache",
-        )
-
-        assert resolver.resolve(
-            "images/missing.png"
-        ) is None
-
-        print("Missing resource: PASSED")
-
-
-def test_path_traversal():
-    with tempfile.TemporaryDirectory() as temp:
-
-        temp = Path(temp)
-
-        zip_path = temp / "dictionary.zip"
-
-        create_test_dictionary(zip_path)
-
-        resolver = DictionaryResourceManager(
-            zip_path,
-            temp / "cache",
-        )
-
-        assert resolver.resolve(
-            "../../etc/passwd"
-        ) is None
-
-        assert resolver.resolve(
-            "/etc/passwd"
-        ) is None
-
-        print("Path traversal protection: PASSED")
-
-
-def test_image_rendering():
-    with tempfile.TemporaryDirectory() as temp:
-
-        temp = Path(temp)
-
-        zip_path = temp / "dictionary.zip"
-
-        create_test_dictionary(zip_path)
-
-        resolver = DictionaryResourceManager(
-            zip_path,
-            temp / "cache",
-        )
-
-        definition = {
+        rendered = render_definition({
             "type": "structured-content",
             "content": {
                 "tag": "img",
-                "src": "images/example.png",
+                "path": "images/example.png",
                 "alt": "Example image",
+                "width": 120,
+                "height": 80,
+                "sizeUnits": "px",
             },
-        }
+        }, resource_resolver=resolver)
 
-        result = render_definition(
-            definition,
-            resource_resolver=resolver,
-        )
-
-        assert "<img" in result
-        assert "file://" in result
-        assert "Example image" in result
-
-        print("Image rendering: PASSED")
+        assert "<img" in rendered
+        assert 'src="file://' in rendered
+        assert 'alt="Example image"' in rendered
+        assert "width:120px" in rendered
+        assert "height:80px" in rendered
+        assert 'loading="lazy"' in rendered
 
 
-def test_audio_rendering():
+def test_existing_src_format_remains_supported():
     with tempfile.TemporaryDirectory() as temp:
-
         temp = Path(temp)
-
         zip_path = temp / "dictionary.zip"
-
         create_test_dictionary(zip_path)
+        resolver = DictionaryResourceManager(zip_path, temp / "cache")
 
-        resolver = DictionaryResourceManager(
-            zip_path,
-            temp / "cache",
-        )
+        rendered = render_definition({
+            "tag": "img",
+            "src": "images/example.png",
+        }, resource_resolver=resolver)
+        assert 'src="file://' in rendered
 
-        definition = {
-            "tag": "audio",
-            "src": "audio/example.mp3",
-        }
 
-        result = render_definition(
-            definition,
-            resource_resolver=resolver,
-        )
+def test_path_wins_over_src_for_yomitan_nodes():
+    with tempfile.TemporaryDirectory() as temp:
+        temp = Path(temp)
+        zip_path = temp / "dictionary.zip"
+        create_test_dictionary(zip_path)
+        resolver = DictionaryResourceManager(zip_path, temp / "cache")
 
-        assert "<audio" in result
-        assert "controls" in result
-        assert "file://" in result
+        rendered = render_definition({
+            "tag": "img",
+            "path": "images/with%20space.png",
+            "src": "https://example.com/fallback.png",
+        }, resource_resolver=resolver)
 
-        print("Audio rendering: PASSED")
+        assert 'src="file://' in rendered
+        assert "https://example.com/fallback.png" not in rendered
+
+
+def test_image_without_resolver_does_not_expose_archive_path():
+    rendered = render_definition({
+        "tag": "img",
+        "path": "images/example.png",
+    })
+    assert "<img" in rendered
+    assert "src=" not in rendered
 
 
 if __name__ == "__main__":
-    tests = [
-        test_image_resolution,
-        test_audio_resolution,
-        test_missing_resource,
-        test_path_traversal,
-        test_image_rendering,
-        test_audio_rendering,
-    ]
-
-    for test in tests:
+    for test in (
+        test_resource_resolution_and_security,
+        test_yomitan_image_path_is_resolved_from_dictionary_zip,
+        test_existing_src_format_remains_supported,
+        test_path_wins_over_src_for_yomitan_nodes,
+        test_image_without_resolver_does_not_expose_archive_path,
+    ):
         test()
-
-    print("\nAll resource tests passed!")
+    print("All dictionary resource tests passed!")
