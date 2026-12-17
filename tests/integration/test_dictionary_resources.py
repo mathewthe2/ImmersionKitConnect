@@ -13,6 +13,7 @@ def create_test_dictionary(path):
         archive.writestr("index.json", '{"title": "Test Dictionary"}')
         archive.writestr("images/example.png", b"fake-png-content")
         archive.writestr("images/with space.png", b"space-image")
+        archive.writestr("images/stroke.svg", b'<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0L1 1"/></svg>')
         archive.writestr("audio/example.mp3", b"fake-mp3-content")
 
 
@@ -115,3 +116,14 @@ if __name__ == "__main__":
     ):
         test()
     print("All dictionary resource tests passed!")
+
+
+def test_svg_resources_are_supported():
+    with tempfile.TemporaryDirectory() as temp:
+        temp = Path(temp)
+        zip_path = temp / "dictionary.zip"
+        create_test_dictionary(zip_path)
+        resolver = DictionaryResourceManager(zip_path, temp / "cache")
+        image = resolver.resolve("images/stroke.svg")
+        assert image is not None
+        assert b"<svg" in image.read_bytes()

@@ -418,12 +418,29 @@ def render_lookup_results_by_source(
             )
         )
 
-    kanji_html = "".join(
-        DictionaryEntryRenderer().render_kanji_entry(
-            entry, show_dictionary_names=show_dictionary_names
+    kanji_html_parts = []
+    for entry in (kanji_results or []):
+        source = entry.get("source")
+        source_id = entry.get("source_id")
+        resolver_key = source_id if source_id in resolvers else source
+        resolver = resolvers.get(resolver_key)
+        if resolver is None:
+            dictionary_path = source_paths.get(source_id) or source_paths.get(source)
+            if dictionary_path:
+                try:
+                    resolver = DictionaryResourceManager(
+                        dictionary_path,
+                        Path(cache_dir) / str(source_id or abs(hash(source))),
+                    )
+                    resolvers[resolver_key] = resolver
+                except (OSError, ValueError):
+                    resolver = None
+        kanji_html_parts.append(
+            DictionaryEntryRenderer(resource_resolver=resolver).render_kanji_entry(
+                entry, show_dictionary_names=show_dictionary_names
+            )
         )
-        for entry in (kanji_results or [])
-    )
+    kanji_html = "".join(kanji_html_parts)
     return (
         "<style>" + ENTRY_CSS + "</style>"
         '<div class="ik-dictionary">'

@@ -14,6 +14,7 @@ SUPPORTED_EXTENSIONS = {
     ".jpeg",
     ".gif",
     ".webp",
+    ".svg",
 
     # Audio
     ".mp3",
@@ -144,6 +145,11 @@ class DictionaryResourceManager:
                 if len(data) != info.file_size:
                     return None
 
+                if extension == ".svg":
+                    data = self._sanitize_svg(data)
+                    if data is None:
+                        return None
+
                 temporary = destination.with_name(
                     destination.name + ".tmp"
                 )
@@ -159,6 +165,33 @@ class DictionaryResourceManager:
 
         except (zipfile.BadZipFile, OSError, RuntimeError):
             return None
+
+    @staticmethod
+    def _sanitize_svg(data):
+        """Strip active content and external references from SVG resources."""
+        import xml.etree.ElementTree as ET
+
+        try:
+            root = ET.fromstring(data)
+        except ET.ParseError:
+            return None
+        if root.tag.rsplit("}", 1)[-1].lower() != "svg":
+            return None
+
+        for parent in list(root.iter()):
+            for child in list(parent):
+                if child.tag.rsplit("}", 1)[-1].lower() in {"script", "foreignobject"}:
+                    parent.remove(child)
+            for name in list(parent.attrib):
+                local_name = name.rsplit("}", 1)[-1].lower()
+                value = parent.attrib[name].strip()
+                if local_name.startswith("on"):
+                    del parent.attrib[name]
+                elif local_name in {"href", "src"} and value and not value.startswith("#"):
+                    del parent.attrib[name]
+                elif "url(" in value.lower() and not value.lower().startswith("url(#"):
+                    del parent.attrib[name]
+        return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
     def resolve_url(self, resource_path):
         """
