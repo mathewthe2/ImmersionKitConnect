@@ -285,6 +285,25 @@ class StructuredContentRenderer:
                     f'alt="{escape_text(alt)}"'
                 )
 
+            # Yomitan may attach explicit dimensions to structured images.
+            units = str(node.get("sizeUnits") or "").lower()
+            dimensions = []
+            for key in ("width", "height"):
+                value = node.get(key)
+                if (
+                    isinstance(value, (int, float))
+                    and not isinstance(value, bool)
+                    and 0 < value <= 4096
+                ):
+                    suffix = "em" if units == "em" else "px"
+                    dimensions.append(f"{key}:{value}{suffix}")
+            if dimensions:
+                attributes.append(
+                    f'style="{escape_text("; ".join(dimensions))}"'
+                )
+
+            attributes.append('loading="lazy"')
+
         # Audio elements
         if tag == "audio":
             attributes.append("controls")
