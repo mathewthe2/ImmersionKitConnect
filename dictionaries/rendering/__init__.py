@@ -4,7 +4,7 @@ from .structured_content import (
     render_lookup_results_by_source,
 )
 
-from .resources import DictionaryResourceManager
+from .resources import DictionaryResourceManager, get_dictionary_resource_server
 
 from .entry import (
     DictionaryEntryRenderer,
@@ -14,6 +14,7 @@ from .entry import (
 __all__ = [
     "StructuredContentRenderer",
     "DictionaryResourceManager",
+    "get_dictionary_resource_server",
     "DictionaryEntryRenderer",
     "render_definition",
     "render_lookup_results",

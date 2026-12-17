@@ -127,3 +127,51 @@ def test_svg_resources_are_supported():
         image = resolver.resolve("images/stroke.svg")
         assert image is not None
         assert b"<svg" in image.read_bytes() or b":svg" in image.read_bytes()
+
+
+def test_http_resource_server_uses_real_loopback_port_and_serves_archive_asset():
+    import urllib.request
+    from immersionkitconnect.dictionaries.rendering.resources import DictionaryResourceServer
+
+    with tempfile.TemporaryDirectory() as temp:
+        temp = Path(temp)
+        zip_path = temp / "dictionary.zip"
+        create_test_dictionary(zip_path)
+        server = DictionaryResourceServer()
+        try:
+            server.update_sources({3: zip_path}, temp / "cache")
+            url = server.url_for(3, "images/example.png")
+            assert ":0/" not in url
+            assert server.port > 0
+            with urllib.request.urlopen(url, timeout=3) as response:
+                assert response.status == 200
+                assert response.headers.get_content_type() == "image/png"
+                assert response.read() == b"fake-png-content"
+        finally:
+            server.close()
+
+
+def test_http_resource_server_rejects_unknown_source_and_traversal():
+    import urllib.error
+    import urllib.request
+    from immersionkitconnect.dictionaries.rendering.resources import DictionaryResourceServer
+
+    with tempfile.TemporaryDirectory() as temp:
+        temp = Path(temp)
+        zip_path = temp / "dictionary.zip"
+        create_test_dictionary(zip_path)
+        server = DictionaryResourceServer()
+        try:
+            server.update_sources({3: zip_path}, temp / "cache")
+            for url in (
+                server.url_for(99, "images/example.png"),
+                server.url_for(3, "../../etc/passwd"),
+            ):
+                try:
+                    urllib.request.urlopen(url, timeout=3)
+                except urllib.error.HTTPError as error:
+                    assert error.code == 404
+                else:
+                    raise AssertionError("Unsafe or unknown resource was served")
+        finally:
+            server.close()

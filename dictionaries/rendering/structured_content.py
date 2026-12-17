@@ -263,7 +263,7 @@ class StructuredContentRenderer:
             # source-ID-scoped localhost resource URL (YomiLens pattern).
             image_path = node.get("path")
             if isinstance(image_path, str) and image_path.strip():
-                src = "__IK_RESOURCE__" + image_path + "__"
+                src = "__IK_RESOURCE__" + escape_text(image_path) + "__"
             else:
                 image_src = node.get("src")
                 if isinstance(image_src, str) and not urlparse(image_src).scheme and not image_src.startswith("/"):
@@ -365,6 +365,7 @@ def render_definition(definition: Any, resource_resolver=None) -> str:
 def render_lookup_results_by_source(
     results, source_paths=None, cache_dir=None, resource_resolvers=None,
     kanji_results=None, pitch_results=None, show_dictionary_names=False,
+    resource_url_factory=None,
 ):
     """Render lookup results while preserving each dictionary source ID."""
     from collections import OrderedDict
@@ -397,7 +398,7 @@ def render_lookup_results_by_source(
             pitch_entries=pitch_entries,
             show_dictionary_names=show_dictionary_names,
         )
-        body = bind_resource_placeholders(body, source_id)
+        body = bind_resource_placeholders(body, source_id, resource_url_factory)
         rendered_entries.append(body)
 
     kanji_html = []
@@ -420,23 +421,14 @@ def render_lookup_results_by_source(
 
 def bind_resource_placeholders(body, source_id, resource_url_factory=None):
     """Replace dictionary media placeholders with a source-scoped URL."""
-    from urllib.parse import quote
     import re
 
     if source_id is None:
         return body
     if resource_url_factory is None:
-        return re.sub(
-            r"__IK_RESOURCE__(.*?)__",
-            lambda match: (
-                "http://127.0.0.1:0/api/resource?sid={}&path={}".format(
-                    int(source_id), quote(match.group(1), safe="")
-                )
-            ),
-            body,
-        )
+        return body
     return re.sub(
         r"__IK_RESOURCE__(.*?)__",
-        lambda match: resource_url_factory(int(source_id), match.group(1)),
+        lambda match: resource_url_factory(int(source_id), html.unescape(match.group(1))),
         body,
     )
