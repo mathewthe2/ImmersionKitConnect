@@ -6,6 +6,23 @@ from .profiles import get_setting, set_setting
 SHOW_DICTIONARY_NAMES_KEY = "show_dictionary_names"
 LOOKUP_SHORTCUT_KEY = "lookup_shortcut"
 DICTIONARY_PREFERENCES_KEY = "dictionary_preferences"
+POPUP_DICTIONARY_THEME_KEY = "popup_dictionary_theme"
+POPUP_DICTIONARY_THEMES = ("system", "light", "dark")
+
+
+def get_popup_dictionary_theme():
+    theme = str(get_setting(POPUP_DICTIONARY_THEME_KEY, "system") or "system").lower()
+    return theme if theme in POPUP_DICTIONARY_THEMES else "system"
+
+
+def set_popup_dictionary_theme(theme):
+    theme = str(theme or "system").lower()
+    if theme not in POPUP_DICTIONARY_THEMES:
+        raise ValueError("Unsupported popup dictionary theme: {}".format(theme))
+    set_setting(POPUP_DICTIONARY_THEME_KEY, theme)
+    popup = getattr(mw, "_immersionkitconnect_reviewer_popup", None)
+    if popup is not None:
+        popup.refresh_theme()
 
 
 def get_show_dictionary_names():

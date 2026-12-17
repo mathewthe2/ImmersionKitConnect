@@ -44,6 +44,31 @@ class DictionaryThemeTest(unittest.TestCase):
         self.assertIn("--ik-background:#ffffff", css)
         self.assertIn("--ik-text:#222222", css)
 
+    def test_explicit_light_theme_overrides_system_dark_mode(self):
+        self.theme_module.theme_manager.night_mode = True
+        css = self.theme.get_dictionary_theme_css("light")
+        self.assertIn("color-scheme:light", css)
+        self.assertIn("--ik-background:#ffffff", css)
+        self.assertNotIn("filter:invert(1)", css)
+
+    def test_explicit_dark_theme_overrides_system_light_mode(self):
+        self.theme_module.theme_manager.night_mode = False
+        css = self.theme.get_dictionary_theme_css("dark")
+        self.assertIn("color-scheme:dark", css)
+        self.assertIn("--ik-background:#2b2b2b", css)
+        self.assertIn("img[src*='.svg']", css)
+        self.assertIn("filter:invert(1) hue-rotate(180deg)", css)
+
+    def test_system_theme_follows_anki_night_mode(self):
+        self.theme_module.theme_manager.night_mode = True
+        self.assertIn("color-scheme:dark", self.theme.get_dictionary_theme_css("system"))
+        self.theme_module.theme_manager.night_mode = False
+        self.assertIn("color-scheme:light", self.theme.get_dictionary_theme_css("system"))
+
+    def test_invalid_theme_falls_back_to_system(self):
+        self.theme_module.theme_manager.night_mode = True
+        self.assertIn("color-scheme:dark", self.theme.get_dictionary_theme_css("sepia"))
+
     def test_dark_theme_uses_readable_dark_colors(self):
         self.theme_module.theme_manager.night_mode = True
         css = self.theme.get_dictionary_theme_css()
@@ -61,7 +86,13 @@ class DictionaryThemeTest(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn("get_dictionary_theme_css()", lookup)
-        self.assertIn("get_dictionary_theme_css()", popup)
+        self.assertIn("get_dictionary_theme_css(get_popup_dictionary_theme())", popup)
+        settings = (ROOT / "ui" / "settings" / "dialog.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('addItem("System", "system")', settings)
+        self.assertIn('addItem("Light", "light")', settings)
+        self.assertIn('addItem("Dark", "dark")', settings)
 
     def test_entry_styles_use_theme_variables(self):
         source = (ROOT / "dictionaries" / "rendering" / "entry.py").read_text(

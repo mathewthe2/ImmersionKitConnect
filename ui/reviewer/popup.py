@@ -18,7 +18,10 @@ from ...dictionaries.rendering.theme import get_dictionary_theme_css
 from ...dictionaries.runtime import create_dictionary_runtime
 from ...engines.registry import get_engine_registry
 from ..settings.engines import get_engine_settings, is_engine_enabled
-from ..settings.preferences import get_show_dictionary_names
+from ..settings.preferences import (
+    get_show_dictionary_names,
+    get_popup_dictionary_theme,
+)
 
 
 class _DictionaryLinkParser(HTMLParser):
@@ -113,6 +116,7 @@ class ReviewerDictionaryPopup(QDialog):
         self.resize(500, 320)
 
         self._current_word = ""
+        self._current_body = ""
         self._active_engine_id = "dictionary"
         self._massif_max_results = 0
         self._massif_loading = False
@@ -363,7 +367,7 @@ class ReviewerDictionaryPopup(QDialog):
     def _document(self, body):
         theme_css = (
             "<style>"
-            + get_dictionary_theme_css()
+            + get_dictionary_theme_css(get_popup_dictionary_theme())
             + "html{overflow-y:scroll !important;scrollbar-gutter:stable;"
             "overflow-x:hidden;overscroll-behavior-y:none;}"
             "body{overscroll-behavior-y:none;}"
@@ -450,6 +454,12 @@ class ReviewerDictionaryPopup(QDialog):
             + "</head><body>" + body + "</body></html>"
         )
 
+    def refresh_theme(self):
+        """Re-render the current popup body with the selected appearance."""
+        if not self._current_word:
+            return
+        self.webview.setHtml(self._document(self._current_body))
+
     def lookup(self, word, global_position=None, add_history=True):
         word = str(word or "").strip()
         if not word:
@@ -485,12 +495,14 @@ class ReviewerDictionaryPopup(QDialog):
         )
         if cached is not None:
             self._content_cache.move_to_end(cache_key)
+            self._current_body = cached
             self.webview.setHtml(self._document(cached))
             if engine_id == "dictionary":
                 self._schedule_link_prefetch(cached, word)
         else:
             # No loading placeholder or worker thread: defer the lookup one
             # event-loop turn so Qt can paint the popup before the request.
+            self._current_body = ""
             self.webview.setHtml(self._document(""))
             QTimer.singleShot(
                 50, lambda w=word, e=engine_id, k=cache_key:
@@ -507,6 +519,7 @@ class ReviewerDictionaryPopup(QDialog):
             return
         if engine_id != "massif":
             self._cache_content(cache_key, body)
+        self._current_body = body
         self.webview.setHtml(self._document(body))
         if engine_id == "dictionary":
             self._schedule_link_prefetch(body, word)
