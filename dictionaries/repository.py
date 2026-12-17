@@ -118,17 +118,18 @@ class DictionaryRepository:
         values_sql = ", ".join("(?, %d)" % i for i in range(len(candidates)))
         query = """
             WITH candidates(word, position) AS (VALUES {values_sql})
-            SELECT term, reading, definition_json, title
+            SELECT term, reading, definition_json, title, source_id
             FROM (
                 SELECT t.id AS entry_id, t.term AS term, t.reading AS reading,
                     t.definition_json AS definition_json, s.title AS title,
+                    t.source_id AS source_id,
                     s.priority AS source_priority,
                     MIN(candidates.position) AS match_position
                 FROM term t
                 JOIN source s ON s.id = t.source_id
                 JOIN candidates ON (t.term = candidates.word OR t.reading = candidates.word)
                 WHERE s.enabled = 1
-                GROUP BY t.id, t.term, t.reading, t.definition_json, s.title, s.priority
+                GROUP BY t.id, t.term, t.reading, t.definition_json, s.title, s.priority, t.source_id
                 ORDER BY source_priority, match_position, entry_id
                 LIMIT ?
             )

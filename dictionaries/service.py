@@ -176,6 +176,7 @@ class DictionaryService:
                 } for item in metadata],
                 "meanings": json_load(meanings), "stats": json_load(stats),
                 "source": title,
+                "source_id": source_id,
             })
         return results
 

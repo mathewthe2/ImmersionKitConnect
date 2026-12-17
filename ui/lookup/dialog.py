@@ -1,13 +1,15 @@
 import html
+from pathlib import Path
 
 from aqt import mw
 from aqt.qt import (
-    QDialog, QLabel, QLineEdit, QPushButton, QVBoxLayout,
+    QDialog, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWebEngineSettings,
 )
 from aqt.webview import AnkiWebView
 from ...dictionaries.rendering.theme import get_dictionary_theme_css
 
-from ...dictionaries.rendering import render_lookup_results
+from ...dictionaries.rendering import render_lookup_results_by_source
+from ...dictionaries.rendering.resources import get_dictionary_resource_server
 from ...dictionaries.runtime import get_dictionary_service
 from ..settings.preferences import get_show_dictionary_names
 
@@ -32,6 +34,10 @@ class DictionaryLookupDialog(QDialog):
 
         self.webview = AnkiWebView(self, title="ImmersionKit Dictionary")
         self.webview.requiresCol = False
+        self.webview.page().settings().setAttribute(
+            QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls,
+            True,
+        )
 
         layout.addWidget(self.search_input)
         layout.addWidget(self.search_button)
@@ -69,11 +75,21 @@ class DictionaryLookupDialog(QDialog):
             results = service.lookup_all(word)
             kanji_results = service.lookup_kanji(word)
             pitch_results = service.lookup_pitch_accents_all(word)
-            rendered = render_lookup_results(
+            installed = service.get_installed()
+            source_paths = {
+                source_id: path
+                for source_id, _title, path, _enabled in installed
+            }
+            resource_server = get_dictionary_resource_server(
+                source_paths,
+                Path(mw.pm.profileFolder()) / "immersionkitconnect" / "media",
+            )
+            rendered = render_lookup_results_by_source(
                 results,
                 kanji_results=kanji_results,
                 pitch_results=pitch_results,
                 show_dictionary_names=get_show_dictionary_names(),
+                resource_url_factory=resource_server.url_for,
             )
             if results or kanji_results or pitch_results:
                 result_count = len(results) + len(kanji_results) + len(pitch_results)

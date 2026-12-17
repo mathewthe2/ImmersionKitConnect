@@ -259,10 +259,17 @@ class StructuredContentRenderer:
 
         # Images
         if tag == "img":
-            src = self._resolve_media(
-                node.get("src"),
-                allow_data=True,
-            )
+            # Emit a placeholder; the lookup view replaces it with the
+            # source-ID-scoped localhost resource URL (YomiLens pattern).
+            image_path = node.get("path")
+            if isinstance(image_path, str) and image_path.strip():
+                src = "__IK_RESOURCE__" + escape_text(image_path) + "__"
+            else:
+                image_src = node.get("src")
+                if isinstance(image_src, str) and not urlparse(image_src).scheme and not image_src.startswith("/"):
+                    src = "__IK_RESOURCE__" + image_src + "__"
+                else:
+                    src = sanitize_url(image_src, allow_data=True)
 
             if src:
                 attributes.append(
@@ -275,6 +282,25 @@ class StructuredContentRenderer:
                 attributes.append(
                     f'alt="{escape_text(alt)}"'
                 )
+
+            # Yomitan may attach explicit dimensions to structured images.
+            units = str(node.get("sizeUnits") or "").lower()
+            dimensions = []
+            for key in ("width", "height"):
+                value = node.get(key)
+                if (
+                    isinstance(value, (int, float))
+                    and not isinstance(value, bool)
+                    and 0 < value <= 4096
+                ):
+                    suffix = "em" if units == "em" else "px"
+                    dimensions.append(f"{key}:{value}{suffix}")
+            if dimensions:
+                attributes.append(
+                    f'style="{escape_text("; ".join(dimensions))}"'
+                )
+
+            attributes.append('loading="lazy"')
 
         # Audio elements
         if tag == "audio":
@@ -333,3 +359,76 @@ def render_definition(definition: Any, resource_resolver=None) -> str:
     )
 
     return renderer.render(definition)
+
+
+
+def render_lookup_results_by_source(
+    results, source_paths=None, cache_dir=None, resource_resolvers=None,
+    kanji_results=None, pitch_results=None, show_dictionary_names=False,
+    resource_url_factory=None,
+):
+    """Render lookup results while preserving each dictionary source ID."""
+    from collections import OrderedDict
+    from .entry import DictionaryEntryRenderer, ENTRY_CSS
+
+    grouped = OrderedDict()
+    for row in results or []:
+        if len(row) < 5:
+            continue
+        term, reading, definition, source, source_id = row[:5]
+        grouped.setdefault((term, reading, source, source_id), []).append(definition)
+
+    pitches_by_term_reading = {}
+    for pitch_entry in pitch_results or []:
+        key = (pitch_entry.get("term"), pitch_entry.get("reading"))
+        pitches_by_term_reading.setdefault(key, []).append(pitch_entry)
+
+    rendered_entries = []
+    attached_pitch_keys = set()
+    for (term, reading, source, source_id), definitions in grouped.items():
+        renderer = DictionaryEntryRenderer(resource_resolver=None)
+        key = (term, reading)
+        pitch_entries = []
+        if key not in attached_pitch_keys:
+            pitch_entries = pitches_by_term_reading.get(key, [])
+            if pitch_entries:
+                attached_pitch_keys.add(key)
+        body = renderer.render_entry(
+            term, reading, source, definitions,
+            pitch_entries=pitch_entries,
+            show_dictionary_names=show_dictionary_names,
+        )
+        body = bind_resource_placeholders(body, source_id, resource_url_factory)
+        rendered_entries.append(body)
+
+    kanji_html = []
+    for entry in kanji_results or []:
+        source_id = entry.get("source_id")
+        renderer = DictionaryEntryRenderer(resource_resolver=None)
+        body = renderer.render_kanji_entry(
+            entry, show_dictionary_names=show_dictionary_names
+        )
+        body = bind_resource_placeholders(body, source_id, resource_url_factory)
+        kanji_html.append(body)
+
+    return (
+        "<style>" + ENTRY_CSS + "</style>"
+        '<div class="ik-dictionary">'
+        + "".join(rendered_entries) + "".join(kanji_html)
+        + "</div>"
+    )
+
+
+def bind_resource_placeholders(body, source_id, resource_url_factory=None):
+    """Replace dictionary media placeholders with a source-scoped URL."""
+    import re
+
+    if source_id is None:
+        return body
+    if resource_url_factory is None:
+        return body
+    return re.sub(
+        r"__IK_RESOURCE__(.*?)__",
+        lambda match: resource_url_factory(int(source_id), html.unescape(match.group(1))),
+        body,
+    )
