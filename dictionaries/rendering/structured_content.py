@@ -333,3 +333,71 @@ def render_definition(definition: Any, resource_resolver=None) -> str:
     )
 
     return renderer.render(definition)
+
+
+def render_lookup_results_by_source(
+    results, source_paths, cache_dir, resource_resolvers=None,
+    kanji_results=None, pitch_results=None, show_dictionary_names=False,
+):
+    """Render definitions using media extracted from their own dictionary ZIP."""
+    from collections import OrderedDict
+    from pathlib import Path
+
+    from .entry import DictionaryEntryRenderer
+    from .resources import DictionaryResourceManager
+
+    grouped = OrderedDict()
+    for term, reading, definition, source in results or []:
+        grouped.setdefault((term, reading, source), []).append(definition)
+
+    pitches_by_term_reading = {}
+    for pitch_entry in pitch_results or []:
+        key = (pitch_entry.get("term"), pitch_entry.get("reading"))
+        pitches_by_term_reading.setdefault(key, []).append(pitch_entry)
+
+    resolvers = resource_resolvers if resource_resolvers is not None else {}
+    rendered_entries = []
+    attached_pitch_keys = set()
+
+    for (term, reading, source), definitions in grouped.items():
+        resolver = resolvers.get(source)
+        if resolver is None:
+            dictionary_path = source_paths.get(source)
+            if dictionary_path:
+                try:
+                    resolver = DictionaryResourceManager(
+                        dictionary_path,
+                        Path(cache_dir) / str(abs(hash(source))),
+                    )
+                    resolvers[source] = resolver
+                except (OSError, ValueError):
+                    resolver = None
+
+        renderer = DictionaryEntryRenderer(resource_resolver=resolver)
+        key = (term, reading)
+        pitch_entries = []
+        if key not in attached_pitch_keys:
+            pitch_entries = pitches_by_term_reading.get(key, [])
+            if pitch_entries:
+                attached_pitch_keys.add(key)
+
+        rendered_entries.append(
+            renderer.render_entry(
+                term, reading, source, definitions,
+                pitch_entries=pitch_entries,
+                show_dictionary_names=show_dictionary_names,
+            )
+        )
+
+    kanji_html = "".join(
+        DictionaryEntryRenderer().render_kanji_entry(
+            entry, show_dictionary_names=show_dictionary_names
+        )
+        for entry in (kanji_results or [])
+    )
+    return (
+        "<style>" + __import__("immersionkitconnect.dictionaries.rendering.entry", fromlist=["ENTRY_CSS"]).ENTRY_CSS + "</style>"
+        '<div class="ik-dictionary">'
+        + "".join(rendered_entries) + kanji_html
+        + "</div>"
+    )
