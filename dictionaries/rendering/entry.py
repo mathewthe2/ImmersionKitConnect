@@ -1,8 +1,6 @@
 import html
 from collections import OrderedDict
-from pathlib import Path
 
-from .resources import DictionaryResourceManager
 from .structured_content import StructuredContentRenderer
 
 
@@ -36,13 +34,7 @@ ENTRY_CSS = """
     border-top: 1px solid var(--ik-border, #eee);
 }
 .ik-definition ul, .ik-definition ol { padding-left: 24px; }
-.ik-definition img {
-    display: block;
-    max-width: 100%;
-    height: auto;
-    object-fit: contain;
-    margin: 6px 0;
-}
+.ik-definition img { max-width: 100%; height: auto; }
 .ik-definition audio { display: block; margin: 6px 0; }
 .ik-kanji-readings, .ik-kanji-tags { margin: 6px 0; }
 .ik-kanji-label {
@@ -386,70 +378,4 @@ def render_lookup_results(
     return renderer.render_lookup_results(
         results, kanji_results=kanji_results, pitch_results=pitch_results,
         show_dictionary_names=show_dictionary_names,
-    )
-
-
-def render_lookup_results_by_source(
-    results, source_paths, cache_dir, resource_resolvers=None,
-    kanji_results=None, pitch_results=None, show_dictionary_names=False,
-):
-    """Render results while resolving each definition against its own ZIP.
-
-    This matters when multiple dictionaries contain files with the same
-    resource path, such as images/0001.png.
-    """
-    grouped = OrderedDict()
-    for term, reading, definition, source in results or []:
-        grouped.setdefault((term, reading, source), []).append(definition)
-
-    pitches_by_term_reading = {}
-    for pitch_entry in pitch_results or []:
-        key = (pitch_entry.get("term"), pitch_entry.get("reading"))
-        pitches_by_term_reading.setdefault(key, []).append(pitch_entry)
-
-    resolvers = resource_resolvers if resource_resolvers is not None else {}
-    rendered_entries = []
-    attached_pitch_keys = set()
-
-    for (term, reading, source), definitions in grouped.items():
-        resolver = resolvers.get(source)
-        if resolver is None:
-            dictionary_path = source_paths.get(source)
-            if dictionary_path:
-                try:
-                    resolver = DictionaryResourceManager(
-                        dictionary_path,
-                        Path(cache_dir) / str(abs(hash(source))),
-                    )
-                    resolvers[source] = resolver
-                except (OSError, ValueError):
-                    resolver = None
-
-        renderer = DictionaryEntryRenderer(resource_resolver=resolver)
-        key = (term, reading)
-        pitch_entries = []
-        if key not in attached_pitch_keys:
-            pitch_entries = pitches_by_term_reading.get(key, [])
-            if pitch_entries:
-                attached_pitch_keys.add(key)
-
-        rendered_entries.append(
-            renderer.render_entry(
-                term, reading, source, definitions,
-                pitch_entries=pitch_entries,
-                show_dictionary_names=show_dictionary_names,
-            )
-        )
-
-    kanji_html = "".join(
-        DictionaryEntryRenderer().render_kanji_entry(
-            entry, show_dictionary_names=show_dictionary_names
-        )
-        for entry in (kanji_results or [])
-    )
-    return (
-        "<style>" + ENTRY_CSS + "</style>"
-        '<div class="ik-dictionary">'
-        + "".join(rendered_entries) + kanji_html
-        + "</div>"
     )

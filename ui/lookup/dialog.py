@@ -1,5 +1,4 @@
 import html
-from pathlib import Path
 
 from aqt import mw
 from aqt.qt import (
@@ -8,7 +7,7 @@ from aqt.qt import (
 from aqt.webview import AnkiWebView
 from ...dictionaries.rendering.theme import get_dictionary_theme_css
 
-from ...dictionaries.rendering import render_lookup_results_by_source
+from ...dictionaries.rendering import render_lookup_results
 from ...dictionaries.runtime import get_dictionary_service
 from ..settings.preferences import get_show_dictionary_names
 
@@ -70,14 +69,8 @@ class DictionaryLookupDialog(QDialog):
             results = service.lookup_all(word)
             kanji_results = service.lookup_kanji(word)
             pitch_results = service.lookup_pitch_accents_all(word)
-            source_paths = {
-                title: path for _source_id, title, path, _enabled
-                in service.get_installed()
-            }
-            rendered = render_lookup_results_by_source(
+            rendered = render_lookup_results(
                 results,
-                source_paths=source_paths,
-                cache_dir=Path(mw.pm.profileFolder()) / "immersionkitconnect" / "media",
                 kanji_results=kanji_results,
                 pitch_results=pitch_results,
                 show_dictionary_names=get_show_dictionary_names(),

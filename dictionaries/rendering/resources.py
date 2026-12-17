@@ -1,3 +1,4 @@
+
 import hashlib
 import os
 import zipfile
@@ -34,9 +35,13 @@ class DictionaryResourceManager:
         if not self.dictionary_path.is_file():
             raise FileNotFoundError(self.dictionary_path)
 
-        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        self.cache_dir.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
 
         stat = self.dictionary_path.stat()
+
         cache_identity = hashlib.sha256(
             (
                 str(self.dictionary_path)
@@ -46,15 +51,18 @@ class DictionaryResourceManager:
         ).hexdigest()[:16]
 
         self.cache_dir = self.cache_dir / cache_identity
-        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        self.cache_dir.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
 
     def _normalize_path(self, resource_path):
-        """Normalize a dictionary-relative resource path.
-
-        Yomitan's structured-content image nodes use `path` rather than
-        `src`. Paths are URL-decoded before checking so encoded traversal
-        sequences cannot bypass the checks below.
         """
+        Normalize a dictionary-relative resource path.
+
+        Reject absolute paths and path traversal.
+        """
+
         if not isinstance(resource_path, str):
             return None
 
@@ -62,26 +70,41 @@ class DictionaryResourceManager:
 
         if not resource_path or "\x00" in resource_path:
             return None
-        if resource_path.startswith("/") or ":" in resource_path:
+
+        if resource_path.startswith("/"):
+            return None
+
+        if ":" in resource_path:
             return None
 
         parts = resource_path.split("/")
+
         if any(part in ("", ".", "..") for part in parts):
             return None
 
         return "/".join(parts)
 
     def resolve(self, resource_path):
-        """Extract a resource from the dictionary ZIP, or return None."""
+        """
+        Extract a resource from the dictionary ZIP.
+
+        Returns:
+            Path to extracted resource, or None.
+        """
+
         normalized = self._normalize_path(resource_path)
+
         if normalized is None:
             return None
 
-        if Path(normalized).suffix.lower() not in SUPPORTED_EXTENSIONS:
+        extension = Path(normalized).suffix.lower()
+
+        if extension not in SUPPORTED_EXTENSIONS:
             return None
 
         try:
             with zipfile.ZipFile(self.dictionary_path) as archive:
+
                 try:
                     info = archive.getinfo(normalized)
                 except KeyError:
@@ -90,15 +113,20 @@ class DictionaryResourceManager:
                 if info.is_dir():
                     return None
 
+                # Reject symbolic links.
                 unix_mode = info.external_attr >> 16
+
                 if (unix_mode & 0o170000) == 0o120000:
                     return None
+
                 if info.file_size > MAX_RESOURCE_SIZE:
                     return None
 
                 destination = self.cache_dir.joinpath(
                     *normalized.split("/")
                 ).resolve()
+
+                # Ensure destination remains inside cache directory.
                 if not destination.is_relative_to(self.cache_dir):
                     return None
 
@@ -106,12 +134,20 @@ class DictionaryResourceManager:
                     if destination.stat().st_size == info.file_size:
                         return destination
 
-                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.parent.mkdir(
+                    parents=True,
+                    exist_ok=True,
+                )
+
                 data = archive.read(info)
+
                 if len(data) != info.file_size:
                     return None
 
-                temporary = destination.with_name(destination.name + ".tmp")
+                temporary = destination.with_name(
+                    destination.name + ".tmp"
+                )
+
                 try:
                     temporary.write_bytes(data)
                     temporary.replace(destination)
@@ -120,10 +156,18 @@ class DictionaryResourceManager:
                         temporary.unlink()
 
                 return destination
+
         except (zipfile.BadZipFile, OSError, RuntimeError):
             return None
 
     def resolve_url(self, resource_path):
-        """Return a file:// URL for a dictionary resource."""
+        """
+        Return a file:// URL for a dictionary resource.
+        """
+
         path = self.resolve(resource_path)
-        return path.as_uri() if path is not None else None
+
+        if path is None:
+            return None
+
+        return path.as_uri()
