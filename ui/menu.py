@@ -28,7 +28,7 @@ def init_menu():
     mw._immersionkitconnect_lookup_action = lookup_action
     menu.addAction(lookup_action)
 
-    settings_action = QAction("IK Connect Settings", menu)
+    settings_action = QAction("Settings", menu)
     settings_action.triggered.connect(open_settings)
     menu.addAction(settings_action)
 
