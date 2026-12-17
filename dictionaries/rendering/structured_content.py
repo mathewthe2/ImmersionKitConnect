@@ -259,10 +259,19 @@ class StructuredContentRenderer:
 
         # Images
         if tag == "img":
-            src = self._resolve_media(
-                node.get("src"),
-                allow_data=True,
-            )
+            # Yomitan structured-content images use "path", relative to the
+            # dictionary ZIP. Do not let it fall back to a page-relative URL
+            # when no archive resolver is available.
+            image_path = node.get("path")
+            if isinstance(image_path, str):
+                src = (
+                    self._resolve_media(image_path, allow_data=True)
+                    if self.resource_resolver is not None
+                    else None
+                )
+            else:
+                # Keep compatibility with definitions that already store src.
+                src = self._resolve_media(node.get("src"), allow_data=True)
 
             if src:
                 attributes.append(
