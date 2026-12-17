@@ -343,7 +343,7 @@ def render_lookup_results_by_source(
     from collections import OrderedDict
     from pathlib import Path
 
-    from .entry import DictionaryEntryRenderer
+    from .entry import DictionaryEntryRenderer, ENTRY_CSS
     from .resources import DictionaryResourceManager
 
     grouped = OrderedDict()
@@ -396,7 +396,7 @@ def render_lookup_results_by_source(
         for entry in (kanji_results or [])
     )
     return (
-        "<style>" + __import__("immersionkitconnect.dictionaries.rendering.entry", fromlist=["ENTRY_CSS"]).ENTRY_CSS + "</style>"
+        "<style>" + ENTRY_CSS + "</style>"
         '<div class="ik-dictionary">'
         + "".join(rendered_entries) + kanji_html
         + "</div>"
