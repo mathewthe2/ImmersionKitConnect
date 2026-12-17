@@ -259,19 +259,13 @@ class StructuredContentRenderer:
 
         # Images
         if tag == "img":
-            # Yomitan structured-content images use "path", relative to the
-            # dictionary ZIP. Do not let it fall back to a page-relative URL
-            # when no archive resolver is available.
+            # Emit a placeholder; the lookup view replaces it with the
+            # source-ID-scoped localhost resource URL (YomiLens pattern).
             image_path = node.get("path")
-            if isinstance(image_path, str):
-                src = (
-                    self._resolve_media(image_path, allow_data=True)
-                    if self.resource_resolver is not None
-                    else None
-                )
+            if isinstance(image_path, str) and image_path.strip():
+                src = "__IK_RESOURCE__" + escape_text(image_path) + "__"
             else:
-                # Keep compatibility with definitions that already store src.
-                src = self._resolve_media(node.get("src"), allow_data=True)
+                src = sanitize_url(node.get("src"), allow_data=True)
 
             if src:
                 attributes.append(
@@ -365,85 +359,80 @@ def render_definition(definition: Any, resource_resolver=None) -> str:
 
 
 def render_lookup_results_by_source(
-    results, source_paths, cache_dir, resource_resolvers=None,
+    results, source_paths=None, cache_dir=None, resource_resolvers=None,
     kanji_results=None, pitch_results=None, show_dictionary_names=False,
 ):
-    """Render each entry using resources from the ZIP it came from."""
+    """Render lookup results while preserving each dictionary source ID."""
     from collections import OrderedDict
-    from pathlib import Path
-
     from .entry import DictionaryEntryRenderer, ENTRY_CSS
-    from .resources import DictionaryResourceManager
 
     grouped = OrderedDict()
-    for term, reading, definition, source in results or []:
-        grouped.setdefault((term, reading, source), []).append(definition)
+    for row in results or []:
+        if len(row) < 5:
+            continue
+        term, reading, definition, source, source_id = row[:5]
+        grouped.setdefault((term, reading, source, source_id), []).append(definition)
 
     pitches_by_term_reading = {}
     for pitch_entry in pitch_results or []:
         key = (pitch_entry.get("term"), pitch_entry.get("reading"))
         pitches_by_term_reading.setdefault(key, []).append(pitch_entry)
 
-    resolvers = resource_resolvers if resource_resolvers is not None else {}
     rendered_entries = []
     attached_pitch_keys = set()
-
-    for (term, reading, source), definitions in grouped.items():
-        resolver = resolvers.get(source)
-        if resolver is None:
-            dictionary_path = source_paths.get(source)
-            if dictionary_path:
-                try:
-                    resolver = DictionaryResourceManager(
-                        dictionary_path,
-                        Path(cache_dir) / str(abs(hash(source))),
-                    )
-                    resolvers[source] = resolver
-                except (OSError, ValueError):
-                    resolver = None
-
-        renderer = DictionaryEntryRenderer(resource_resolver=resolver)
+    for (term, reading, source, source_id), definitions in grouped.items():
+        renderer = DictionaryEntryRenderer(resource_resolver=None)
         key = (term, reading)
         pitch_entries = []
         if key not in attached_pitch_keys:
             pitch_entries = pitches_by_term_reading.get(key, [])
             if pitch_entries:
                 attached_pitch_keys.add(key)
-
-        rendered_entries.append(
-            renderer.render_entry(
-                term, reading, source, definitions,
-                pitch_entries=pitch_entries,
-                show_dictionary_names=show_dictionary_names,
-            )
+        body = renderer.render_entry(
+            term, reading, source, definitions,
+            pitch_entries=pitch_entries,
+            show_dictionary_names=show_dictionary_names,
         )
+        body = bind_resource_placeholders(body, source_id)
+        rendered_entries.append(body)
 
-    kanji_html_parts = []
-    for entry in (kanji_results or []):
-        source = entry.get("source")
+    kanji_html = []
+    for entry in kanji_results or []:
         source_id = entry.get("source_id")
-        resolver_key = source_id if source_id in resolvers else source
-        resolver = resolvers.get(resolver_key)
-        if resolver is None:
-            dictionary_path = source_paths.get(source_id) or source_paths.get(source)
-            if dictionary_path:
-                try:
-                    resolver = DictionaryResourceManager(
-                        dictionary_path,
-                        Path(cache_dir) / str(source_id or abs(hash(source))),
-                    )
-                    resolvers[resolver_key] = resolver
-                except (OSError, ValueError):
-                    resolver = None
-        kanji_html_parts.append(
-            DictionaryEntryRenderer(resource_resolver=resolver).render_kanji_entry(
-                entry, show_dictionary_names=show_dictionary_names
-            )
+        renderer = DictionaryEntryRenderer(resource_resolver=None)
+        body = renderer.render_kanji_entry(
+            entry, show_dictionary_names=show_dictionary_names
         )
-    kanji_html = "".join(kanji_html_parts)
+        body = bind_resource_placeholders(body, source_id)
+        kanji_html.append(body)
+
     return (
         "<style>" + ENTRY_CSS + "</style>"
         '<div class="ik-dictionary">'
-        + "".join(rendered_entries) + kanji_html
+        + "".join(rendered_entries) + "".join(kanji_html)
         + "</div>"
+    )
+
+
+def bind_resource_placeholders(body, source_id, resource_url_factory=None):
+    """Replace dictionary media placeholders with a source-scoped URL."""
+    from urllib.parse import quote
+    import re
+
+    if source_id is None:
+        return body
+    if resource_url_factory is None:
+        return re.sub(
+            r"__IK_RESOURCE__(.*?)__",
+            lambda match: (
+                "http://127.0.0.1:0/api/resource?sid={}&path={}".format(
+                    int(source_id), quote(match.group(1), safe="")
+                )
+            ),
+            body,
+        )
+    return re.sub(
+        r"__IK_RESOURCE__(.*?)__",
+        lambda match: resource_url_factory(int(source_id), match.group(1)),
+        body,
     )
