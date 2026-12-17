@@ -408,7 +408,7 @@ def render_lookup_results_by_source(
         body = renderer.render_kanji_entry(
             entry, show_dictionary_names=show_dictionary_names
         )
-        body = bind_resource_placeholders(body, source_id)
+        body = bind_resource_placeholders(body, source_id, resource_url_factory)
         kanji_html.append(body)
 
     return (

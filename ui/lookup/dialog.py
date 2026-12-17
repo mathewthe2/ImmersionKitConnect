@@ -3,7 +3,7 @@ from pathlib import Path
 
 from aqt import mw
 from aqt.qt import (
-    QDialog, QLabel, QLineEdit, QPushButton, QVBoxLayout,
+    QDialog, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWebEngineSettings,
 )
 from aqt.webview import AnkiWebView
 from ...dictionaries.rendering.theme import get_dictionary_theme_css
@@ -34,6 +34,10 @@ class DictionaryLookupDialog(QDialog):
 
         self.webview = AnkiWebView(self, title="ImmersionKit Dictionary")
         self.webview.requiresCol = False
+        self.webview.page().settings().setAttribute(
+            QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls,
+            True,
+        )
 
         layout.addWidget(self.search_input)
         layout.addWidget(self.search_button)
