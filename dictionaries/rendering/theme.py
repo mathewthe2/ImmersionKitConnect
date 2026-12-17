@@ -24,7 +24,7 @@ def get_dictionary_theme_css(theme="system"):
             # commonly black paths on transparent backgrounds. Invert them
             # in dark mode so their strokes remain visible without changing
             # the source assets stored in the dictionary ZIP.
-            ".ik-dictionary img[src*='.svg']{"
+            ".ik-dictionary img.ik-dictionary-svg{"
             "filter:invert(1) hue-rotate(180deg);}"
         )
     else:

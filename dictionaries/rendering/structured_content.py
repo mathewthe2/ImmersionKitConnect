@@ -262,10 +262,12 @@ class StructuredContentRenderer:
             # Emit a placeholder; the lookup view replaces it with the
             # source-ID-scoped localhost resource URL (YomiLens pattern).
             image_path = node.get("path")
+            image_resource_path = image_path
             if isinstance(image_path, str) and image_path.strip():
                 src = "__IK_RESOURCE__" + escape_text(image_path) + "__"
             else:
                 image_src = node.get("src")
+                image_resource_path = image_src
                 if isinstance(image_src, str) and not urlparse(image_src).scheme and not image_src.startswith("/"):
                     src = "__IK_RESOURCE__" + image_src + "__"
                 else:
@@ -275,6 +277,11 @@ class StructuredContentRenderer:
                 attributes.append(
                     f'src="{src}"'
                 )
+            if (
+                isinstance(image_resource_path, str)
+                and image_resource_path.split("?", 1)[0].lower().endswith(".svg")
+            ):
+                attributes.append('class="ik-dictionary-svg"')
 
             alt = node.get("alt")
 
