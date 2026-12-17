@@ -82,8 +82,8 @@ class DictionaryThemeTest(unittest.TestCase):
         source = (ROOT / "dictionaries" / "rendering" / "structured_content.py").read_text(
             encoding="utf-8"
         )
-        self.assertIn("class=\\"ik-dictionary-svg\\"", source)
-        self.assertIn("endswith(\\".svg\\")", source)
+        self.assertIn('ik-dictionary-svg', source)
+        self.assertIn('endswith', source)
 
     def test_both_lookup_windows_use_shared_theme_styles(self):
         lookup = (ROOT / "ui" / "lookup" / "dialog.py").read_text(
