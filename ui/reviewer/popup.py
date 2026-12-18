@@ -14,7 +14,10 @@ from aqt.webview import AnkiWebView
 
 from ...dictionaries.rendering import render_lookup_results_by_source
 from ...dictionaries.rendering.resources import get_dictionary_resource_server
-from ...dictionaries.rendering.theme import get_dictionary_theme_css
+from ...dictionaries.rendering.theme import (
+    get_dictionary_theme_css,
+    is_dictionary_dark_theme,
+)
 from ...dictionaries.runtime import create_dictionary_runtime
 from ...engines.registry import get_engine_registry
 from ..settings.engines import get_engine_settings, is_engine_enabled
@@ -137,16 +140,9 @@ class ReviewerDictionaryPopup(QDialog):
         root.setContentsMargins(8, 8, 8, 8)
         root.setSpacing(0)
 
-        self.setStyleSheet(
-            "#immersionkitconnect-reviewer-popup {"
-            "background: palette(base); border: 1px solid palette(mid);"
-            "}"
-            "QLabel#ik-popup-title { font-weight: 600; padding: 7px 6px; }"
-            "QPushButton { border: none; padding: 5px 9px; }"
-            "QPushButton:disabled { color: palette(mid); }"
-        )
-
         header = QFrame(self)
+        header.setObjectName("ik-popup-header")
+        self.header = header
         header_layout = QHBoxLayout(header)
         header_layout.setContentsMargins(2, 2, 4, 2)
         header_layout.setSpacing(2)
@@ -185,6 +181,7 @@ class ReviewerDictionaryPopup(QDialog):
         self.close_button.clicked.connect(self.hide)
         header_layout.addWidget(self.close_button)
         root.addWidget(header)
+        self._apply_native_theme()
 
         self.webview = AnkiWebView(self, title="ImmersionKit Reviewer Popup")
         self.webview.requiresCol = False
@@ -454,11 +451,65 @@ class ReviewerDictionaryPopup(QDialog):
             + "</head><body>" + body + "</body></html>"
         )
 
+    def _apply_native_theme(self):
+        """Apply the selected palette to the Qt popup frame and toolbar."""
+        dark = is_dictionary_dark_theme(get_popup_dictionary_theme())
+        if dark:
+            background = "#2b2b2b"
+            foreground = "#eeeeee"
+            border = "#555555"
+            toolbar = "#242424"
+            control = "#414141"
+            control_hover = "#505050"
+            control_border = "#555555"
+        else:
+            background = "#ffffff"
+            foreground = "#222222"
+            border = "#d0d0d0"
+            toolbar = "#f2f2f2"
+            control = "#e7e7e7"
+            control_hover = "#dcdcdc"
+            control_border = "#c8c8c8"
+
+        self.setStyleSheet(
+            "#immersionkitconnect-reviewer-popup {"
+            f"background-color:{background};border:1px solid {border};"
+            "}"
+            "QFrame#ik-popup-header {"
+            f"background-color:{toolbar};color:{foreground};"
+            f"border-bottom:1px solid {border};"
+            "}"
+            "QLabel#ik-popup-title {"
+            f"color:{foreground};font-weight:600;padding:7px 6px;"
+            "background:transparent;border:0;"
+            "}"
+            "QPushButton {"
+            f"background-color:{control};color:{foreground};"
+            f"border:1px solid {control_border};border-radius:5px;"
+            "padding:5px 9px;"
+            "}"
+            "QPushButton:hover {"
+            f"background-color:{control_hover};"
+            "}"
+            "QPushButton:disabled {"
+            f"color:{border};"
+            "}"
+            "QComboBox {"
+            f"background-color:{control};color:{foreground};"
+            f"border:1px solid {control_border};border-radius:5px;"
+            "padding:4px 7px;"
+            "}"
+            "QComboBox QAbstractItemView {"
+            f"background-color:{background};color:{foreground};"
+            f"selection-background-color:{control_hover};"
+            "}"
+        )
+
     def refresh_theme(self):
-        """Re-render the current popup body with the selected appearance."""
-        if not self._current_word:
-            return
-        self.webview.setHtml(self._document(self._current_body))
+        """Re-render the current popup body and native controls."""
+        self._apply_native_theme()
+        if self._current_word:
+            self.webview.setHtml(self._document(self._current_body))
 
     def lookup(self, word, global_position=None, add_history=True):
         word = str(word or "").strip()

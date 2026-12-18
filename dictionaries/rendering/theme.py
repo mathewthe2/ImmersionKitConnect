@@ -1,16 +1,23 @@
 from aqt.theme import theme_manager
 
 
+def is_dictionary_dark_theme(theme="system"):
+    """Resolve the selected appearance to a concrete light/dark palette."""
+    selected = str(theme or "system").strip().lower()
+    if selected not in {"system", "light", "dark"}:
+        selected = "system"
+    return selected == "dark" or (
+        selected == "system" and bool(theme_manager.night_mode)
+    )
+
+
 def get_dictionary_theme_css(theme="system"):
     """Return dictionary colors for system, light, or dark appearance."""
     selected = str(theme or "system").strip().lower()
     if selected not in {"system", "light", "dark"}:
         selected = "system"
 
-    dark = (
-        selected == "dark"
-        or (selected == "system" and bool(theme_manager.night_mode))
-    )
+    dark = is_dictionary_dark_theme(selected)
     if dark:
         background = "#2b2b2b"
         foreground = "#eeeeee"

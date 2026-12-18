@@ -37,6 +37,15 @@ class DictionaryThemeTest(unittest.TestCase):
         else:
             sys.modules["aqt.theme"] = self.previous_theme
 
+    def test_native_popup_palette_resolves_light_and_dark(self):
+        self.theme_module.theme_manager.night_mode = False
+        self.assertFalse(self.theme.is_dictionary_dark_theme("system"))
+        self.assertFalse(self.theme.is_dictionary_dark_theme("light"))
+        self.assertTrue(self.theme.is_dictionary_dark_theme("dark"))
+        self.theme_module.theme_manager.night_mode = True
+        self.assertTrue(self.theme.is_dictionary_dark_theme("system"))
+        self.assertFalse(self.theme.is_dictionary_dark_theme("light"))
+
     def test_light_theme_uses_light_colors(self):
         self.theme_module.theme_manager.night_mode = False
         css = self.theme.get_dictionary_theme_css()
@@ -94,6 +103,9 @@ class DictionaryThemeTest(unittest.TestCase):
         )
         self.assertIn("get_dictionary_theme_css()", lookup)
         self.assertIn("get_dictionary_theme_css(get_popup_dictionary_theme())", popup)
+        self.assertIn("def _apply_native_theme(self)", popup)
+        self.assertIn("QFrame#ik-popup-header", popup)
+        self.assertIn("self._apply_native_theme()", popup)
         settings = (ROOT / "ui" / "settings" / "dialog.py").read_text(
             encoding="utf-8"
         )
