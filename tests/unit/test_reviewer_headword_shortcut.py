@@ -15,9 +15,9 @@ class ReviewerHeadwordShortcutTest(unittest.TestCase):
         self.assertIn('document.querySelector("#qa")', source)
         self.assertIn("document.createTreeWalker(", source)
         self.assertIn("NodeFilter.SHOW_TEXT", source)
-        self.assertIn("const match = /\\\\S+/.exec(value);", source)
         self.assertIn("selection.addRange(range)", source)
         self.assertIn('immersionkitconnect:lookup:', source)
+        self.assertIn("encodeURIComponent(match[0].slice(0, 80))", source)
 
     def test_shortcut_action_is_not_enabled_outside_review(self):
         source = (ROOT / "ui" / "reviewer" / "controller.py").read_text(
