@@ -19,9 +19,12 @@ from .dictionaries import DictionariesTab
 from .engines import EnginesTab
 from .plugins import PluginsTab
 from .preferences import (
+    apply_front_headword_shortcut,
     apply_lookup_shortcut,
+    get_front_headword_shortcut,
     get_lookup_shortcut,
     get_show_dictionary_names,
+    set_front_headword_shortcut,
     set_lookup_shortcut,
     set_show_dictionary_names,
 )
@@ -46,8 +49,6 @@ class ImmersionKitSettings(QDialog):
         layout = QVBoxLayout(self)
         self.tabs = QTabWidget()
 
-        # Dictionary files are stored per Anki collection profile; enablement
-        # and ordering are preferences of the selected add-on settings profile.
         general_tab = QWidget()
         general_layout = QVBoxLayout(general_tab)
         general_layout.addWidget(QLabel("Settings profile"))
@@ -77,12 +78,8 @@ class ImmersionKitSettings(QDialog):
         )
         shortcut_row = QHBoxLayout()
         shortcut_row.addWidget(self.lookup_shortcut_edit, 1)
-        self.clear_lookup_shortcut_button = QPushButton(
-            "Clear", general_tab
-        )
-        self.clear_lookup_shortcut_button.setToolTip(
-            "Remove the keyboard shortcut."
-        )
+        self.clear_lookup_shortcut_button = QPushButton("Clear", general_tab)
+        self.clear_lookup_shortcut_button.setToolTip("Remove the keyboard shortcut.")
         self.clear_lookup_shortcut_button.clicked.connect(
             lambda: self.lookup_shortcut_edit.setKeySequence(QKeySequence())
         )
@@ -94,16 +91,43 @@ class ImmersionKitSettings(QDialog):
         self.lookup_shortcut_edit.keySequenceChanged.connect(
             self._save_lookup_shortcut
         )
+
+        general_layout.addWidget(QLabel("Look up front headword shortcut"))
+        self.front_headword_shortcut_edit = QKeySequenceEdit(general_tab)
+        self.front_headword_shortcut_edit.setToolTip(
+            "Select the first run of non-whitespace characters on the review "
+            "card and open the popup dictionary. Clear to disable."
+        )
+        front_headword_row = QHBoxLayout()
+        front_headword_row.addWidget(self.front_headword_shortcut_edit, 1)
+        self.clear_front_headword_shortcut_button = QPushButton(
+            "Clear", general_tab
+        )
+        self.clear_front_headword_shortcut_button.setToolTip(
+            "Remove the keyboard shortcut."
+        )
+        self.clear_front_headword_shortcut_button.clicked.connect(
+            lambda: self.front_headword_shortcut_edit.setKeySequence(
+                QKeySequence()
+            )
+        )
+        front_headword_row.addWidget(self.clear_front_headword_shortcut_button)
+        general_layout.addLayout(front_headword_row)
+        self.front_headword_shortcut_edit.keySequenceChanged.connect(
+            self._save_front_headword_shortcut
+        )
+        general_layout.addWidget(QLabel(
+            "Click the field and press the shortcut you want to use."
+        ))
+
         general_layout.addStretch()
         self.tabs.addTab(general_tab, "General")
 
         appearance_tab = QWidget()
         appearance_layout = QVBoxLayout(appearance_tab)
         appearance_layout.addWidget(QLabel("Display preferences"))
-
         self.show_dictionary_names = QCheckBox(
-            "Show dictionary names in lookup results",
-            appearance_tab,
+            "Show dictionary names in lookup results", appearance_tab
         )
         self.show_dictionary_names.setToolTip(
             "When enabled, show the source dictionary name above entries "
@@ -116,10 +140,8 @@ class ImmersionKitSettings(QDialog):
 
         self.dictionaries_tab = DictionariesTab(dictionary_service, self)
         self.tabs.addTab(self.dictionaries_tab, "Dictionaries")
-
         self.plugins_tab = PluginsTab(self)
         self.tabs.addTab(self.plugins_tab, "Plugins")
-
         self.engines_tab = EnginesTab(self)
         self.tabs.addTab(self.engines_tab, "Search Engines")
 
@@ -161,13 +183,21 @@ class ImmersionKitSettings(QDialog):
         self.show_dictionary_names.setChecked(get_show_dictionary_names())
         self.show_dictionary_names.blockSignals(False)
         self.lookup_shortcut_edit.blockSignals(True)
-        self.lookup_shortcut_edit.setKeySequence(
-            QKeySequence(get_lookup_shortcut())
-        )
+        self.lookup_shortcut_edit.setKeySequence(QKeySequence(get_lookup_shortcut()))
         self.lookup_shortcut_edit.blockSignals(False)
+        self.front_headword_shortcut_edit.blockSignals(True)
+        self.front_headword_shortcut_edit.setKeySequence(
+            QKeySequence(get_front_headword_shortcut())
+        )
+        self.front_headword_shortcut_edit.blockSignals(False)
 
     def _save_lookup_shortcut(self, sequence):
         set_lookup_shortcut(
+            sequence.toString(QKeySequence.SequenceFormat.PortableText)
+        )
+
+    def _save_front_headword_shortcut(self, sequence):
+        set_front_headword_shortcut(
             sequence.toString(QKeySequence.SequenceFormat.PortableText)
         )
 
@@ -176,6 +206,7 @@ class ImmersionKitSettings(QDialog):
             return
         set_active_profile(name)
         apply_lookup_shortcut()
+        apply_front_headword_shortcut()
         self._refresh_appearance_controls()
         self.dictionaries_tab.refresh()
         self.engines_tab.refresh()
@@ -220,8 +251,7 @@ class ImmersionKitSettings(QDialog):
         if not name:
             return
         answer = QMessageBox.question(
-            self,
-            "Remove Profile",
+            self, "Remove Profile",
             "Remove the '{}' settings profile? This does not remove any "
             "dictionaries.".format(name),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
@@ -236,6 +266,7 @@ class ImmersionKitSettings(QDialog):
             return
         self._refresh_profiles(active)
         apply_lookup_shortcut()
+        apply_front_headword_shortcut()
         self._refresh_appearance_controls()
         self.dictionaries_tab.refresh()
         self.engines_tab.refresh()
