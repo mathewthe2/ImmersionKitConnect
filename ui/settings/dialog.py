@@ -136,9 +136,16 @@ class ImmersionKitSettings(QDialog):
         row.addWidget(editor, 1)
         clear_button = QPushButton("Clear", self)
         clear_button.setToolTip("Remove the keyboard shortcut.")
-        clear_button.clicked.connect(
-            lambda: editor.setKeySequence(QKeySequence())
-        )
+        if setting_name == "lookup":
+            self.clear_lookup_shortcut_button = clear_button
+            self.clear_lookup_shortcut_button.clicked.connect(
+                lambda: editor.setKeySequence(QKeySequence())
+            )
+        else:
+            self.clear_front_headword_shortcut_button = clear_button
+            self.clear_front_headword_shortcut_button.clicked.connect(
+                lambda: editor.setKeySequence(QKeySequence())
+            )
         row.addWidget(clear_button)
         layout.addLayout(row)
         if setting_name == "lookup":
