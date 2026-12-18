@@ -70,55 +70,19 @@ class ImmersionKitSettings(QDialog):
             "dictionary order. Dictionary files are stored per Anki profile."
         ))
 
-        general_layout.addWidget(QLabel("Look up word shortcut"))
-        self.lookup_shortcut_edit = QKeySequenceEdit(general_tab)
-        self.lookup_shortcut_edit.setToolTip(
-            "Set a keyboard shortcut to open the Look up word window. "
-            "Clear the field to disable the shortcut."
+        self.lookup_shortcut_edit = self._add_shortcut_editor(
+            general_layout,
+            "Look up word shortcut",
+            "Set a keyboard shortcut to open the Look up word window.",
+            "lookup",
         )
-        shortcut_row = QHBoxLayout()
-        shortcut_row.addWidget(self.lookup_shortcut_edit, 1)
-        self.clear_lookup_shortcut_button = QPushButton("Clear", general_tab)
-        self.clear_lookup_shortcut_button.setToolTip("Remove the keyboard shortcut.")
-        self.clear_lookup_shortcut_button.clicked.connect(
-            lambda: self.lookup_shortcut_edit.setKeySequence(QKeySequence())
+        self.front_headword_shortcut_edit = self._add_shortcut_editor(
+            general_layout,
+            "Look up front headword shortcut",
+            "Select the first run of non-whitespace characters on the "
+            "review card and open the popup dictionary.",
+            "front_headword",
         )
-        shortcut_row.addWidget(self.clear_lookup_shortcut_button)
-        general_layout.addLayout(shortcut_row)
-        general_layout.addWidget(QLabel(
-            "Click the field and press the shortcut you want to use."
-        ))
-        self.lookup_shortcut_edit.keySequenceChanged.connect(
-            self._save_lookup_shortcut
-        )
-
-        general_layout.addWidget(QLabel("Look up front headword shortcut"))
-        self.front_headword_shortcut_edit = QKeySequenceEdit(general_tab)
-        self.front_headword_shortcut_edit.setToolTip(
-            "Select the first run of non-whitespace characters on the review "
-            "card and open the popup dictionary. Clear to disable."
-        )
-        front_headword_row = QHBoxLayout()
-        front_headword_row.addWidget(self.front_headword_shortcut_edit, 1)
-        self.clear_front_headword_shortcut_button = QPushButton(
-            "Clear", general_tab
-        )
-        self.clear_front_headword_shortcut_button.setToolTip(
-            "Remove the keyboard shortcut."
-        )
-        self.clear_front_headword_shortcut_button.clicked.connect(
-            lambda: self.front_headword_shortcut_edit.setKeySequence(
-                QKeySequence()
-            )
-        )
-        front_headword_row.addWidget(self.clear_front_headword_shortcut_button)
-        general_layout.addLayout(front_headword_row)
-        self.front_headword_shortcut_edit.keySequenceChanged.connect(
-            self._save_front_headword_shortcut
-        )
-        general_layout.addWidget(QLabel(
-            "Click the field and press the shortcut you want to use."
-        ))
 
         general_layout.addStretch()
         self.tabs.addTab(general_tab, "General")
@@ -162,6 +126,29 @@ class ImmersionKitSettings(QDialog):
         self._refresh_appearance_controls()
         self.dictionaries_tab.refresh()
 
+    def _add_shortcut_editor(self, layout, label, tooltip, setting_name):
+        layout.addWidget(QLabel(label))
+        editor = QKeySequenceEdit(self)
+        editor.setToolTip(
+            tooltip + " Click the field and press the shortcut. Clear to disable."
+        )
+        row = QHBoxLayout()
+        row.addWidget(editor, 1)
+        clear_button = QPushButton("Clear", self)
+        clear_button.setToolTip("Remove the keyboard shortcut.")
+        clear_button.clicked.connect(
+            lambda: editor.setKeySequence(QKeySequence())
+        )
+        row.addWidget(clear_button)
+        layout.addLayout(row)
+        if setting_name == "lookup":
+            editor.keySequenceChanged.connect(self._save_lookup_shortcut)
+        else:
+            editor.keySequenceChanged.connect(
+                self._save_front_headword_shortcut
+            )
+        return editor
+
     def _refresh_profiles(self, selected=None):
         active = selected or get_active_profile()
         self.profile_select.blockSignals(True)
@@ -183,7 +170,9 @@ class ImmersionKitSettings(QDialog):
         self.show_dictionary_names.setChecked(get_show_dictionary_names())
         self.show_dictionary_names.blockSignals(False)
         self.lookup_shortcut_edit.blockSignals(True)
-        self.lookup_shortcut_edit.setKeySequence(QKeySequence(get_lookup_shortcut()))
+        self.lookup_shortcut_edit.setKeySequence(
+            QKeySequence(get_lookup_shortcut())
+        )
         self.lookup_shortcut_edit.blockSignals(False)
         self.front_headword_shortcut_edit.blockSignals(True)
         self.front_headword_shortcut_edit.setKeySequence(
