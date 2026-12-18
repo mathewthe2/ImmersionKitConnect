@@ -1,7 +1,8 @@
 """Language-specific tokenization adapters for the full-text index.
 
-The index stores pre-tokenized text and uses SQLite's unicode61 tokenizer as
-its portable fallback. Language adapters can be added without changing schema.
+Japanese uses the managed MeCab UniDic executable from plugins.mecab_runtime.
+Korean starts with whitespace tokenization; other languages can register their
+own adapter without changing the storage layer.
 """
 import re
 
@@ -11,15 +12,11 @@ class TokenizerUnavailable(RuntimeError):
 
 
 class WhitespaceTokenizer:
-    """Simple tokenizer used for Korean prototype data and fallback languages."""
-
     def tokenize(self, text):
-        return [token for token in re.findall(r"[^\\W_]+", str(text or "").casefold(), re.UNICODE) if token]
+        return re.findall(r"[^\W_]+", str(text or "").casefold(), re.UNICODE)
 
 
 class MecabTokenizer:
-    """Tokenize Japanese text through the add-on's managed MeCab plugin API."""
-
     def __init__(self, controller_factory=None):
         self._controller_factory = controller_factory
         self._controller = None
@@ -35,7 +32,6 @@ class MecabTokenizer:
             else:
                 factory = self._controller_factory
             controller = factory()
-            # ensureOpen() calls setup(), which verifies install + enabled state.
             controller.ensureOpen()
             self._controller = controller
         return self._controller
@@ -50,16 +46,16 @@ class MecabTokenizer:
             controller.close()
             process = controller.ensureOpen()
         try:
-            process.stdin.write((value + "\\n").encode("utf-8"))
+            process.stdin.write((value + "\n").encode("utf-8"))
             process.stdin.flush()
             output = process.stdout.readline().decode("utf-8").strip()
         except (OSError, AttributeError) as error:
             controller.close()
             raise TokenizerUnavailable("Could not communicate with the MeCab plugin.") from error
         if not output:
-            raise TokenizerUnavailable("MeCab returned no tokens. Check the managed MeCab plugin installation.")
-        # mecab_runtime emits each token as surface[feature10], followed by a newline.
-        return [match.group(1) for match in re.finditer(r"([^\\s\\[]+)\\[[^\\]]*\\]", output) if match.group(1)]
+            raise TokenizerUnavailable("MeCab returned no tokens. Check that MeCab UniDic is installed and enabled.")
+        # mecab_runtime emits each node as surface[reading], separated by spaces.
+        return [match.group(1) for match in re.finditer(r"([^\s\[]+)\[[^\]]*\]", output)]
 
     def close(self):
         if self._controller is not None:
@@ -68,8 +64,6 @@ class MecabTokenizer:
 
 
 class TokenizerRegistry:
-    """Resolve language adapters. Extend this map when adding languages."""
-
     def __init__(self, adapters=None):
         self._adapters = dict(adapters or {})
         self._adapters.setdefault("ko", WhitespaceTokenizer())
@@ -83,10 +77,7 @@ class TokenizerRegistry:
     def get(self, language):
         code = str(language or "").strip().lower()
         if code not in self._adapters:
-            if code == "ja":
-                self._adapters[code] = MecabTokenizer()
-            else:
-                self._adapters[code] = WhitespaceTokenizer()
+            self._adapters[code] = MecabTokenizer() if code == "ja" else WhitespaceTokenizer()
         return self._adapters[code]
 
     def tokenize(self, language, text):
