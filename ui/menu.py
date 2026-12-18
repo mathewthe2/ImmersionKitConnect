@@ -9,6 +9,13 @@ from .settings.preferences import (
 )
 
 
+def _lookup_front_headword():
+    # Import only when the action is triggered to avoid an eager reviewer
+    # module import while the add-on menu is being initialized.
+    from .reviewer.controller import lookup_front_headword
+    lookup_front_headword()
+
+
 def remove_menu():
     menu = getattr(mw, "_immersionkitconnect_menu", None)
 
@@ -33,11 +40,13 @@ def init_menu():
     menu.addAction(lookup_action)
 
     front_headword_action = QAction("Look up front headword", menu)
-    front_headword_action.triggered.connect(
-        lambda: __import__("ui.reviewer.controller", fromlist=["lookup_front_headword"]).lookup_front_headword()
+    front_headword_action.triggered.connect(_lookup_front_headword)
+    front_headword_action.setShortcut(
+        QKeySequence(get_front_headword_shortcut())
     )
-    front_headword_action.setShortcut(QKeySequence(get_front_headword_shortcut()))
-    front_headword_action.setShortcutContext(Qt.ShortcutContext.ApplicationShortcut)
+    front_headword_action.setShortcutContext(
+        Qt.ShortcutContext.ApplicationShortcut
+    )
     mw._immersionkitconnect_front_headword_action = front_headword_action
     menu.addAction(front_headword_action)
 
