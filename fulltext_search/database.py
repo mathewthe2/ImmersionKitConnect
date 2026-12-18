@@ -51,9 +51,9 @@ class FullTextDatabase:
             END;
             CREATE TRIGGER IF NOT EXISTS sentence_au AFTER UPDATE ON sentence BEGIN
                 INSERT INTO sentence_fts(sentence_fts, rowid, tokens, sentence, translation)
-                VALUES ('delete', old.id, '', old.sentence, coalesce(old.translation, ''));
+                VALUES ('delete', old.id, old.tokens, old.sentence, coalesce(old.translation, ''));
                 INSERT INTO sentence_fts(rowid, tokens, sentence, translation)
-                VALUES (new.id, '', new.sentence, coalesce(new.translation, ''));
+                VALUES (new.id, new.tokens, new.sentence, coalesce(new.translation, ''));
             END;
         """)
         self.connection.commit()
