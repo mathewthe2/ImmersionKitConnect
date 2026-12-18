@@ -5,6 +5,7 @@ from .profiles import get_setting, set_setting
 
 SHOW_DICTIONARY_NAMES_KEY = "show_dictionary_names"
 LOOKUP_SHORTCUT_KEY = "lookup_shortcut"
+FRONT_HEADWORD_SHORTCUT_KEY = "front_headword_shortcut"
 DICTIONARY_PREFERENCES_KEY = "dictionary_preferences"
 
 
@@ -22,6 +23,16 @@ def set_lookup_shortcut(shortcut):
     apply_lookup_shortcut()
 
 
+def get_front_headword_shortcut():
+    return str(get_setting(FRONT_HEADWORD_SHORTCUT_KEY, "") or "")
+
+
+def set_front_headword_shortcut(shortcut):
+    shortcut = str(shortcut or "").strip()
+    set_setting(FRONT_HEADWORD_SHORTCUT_KEY, shortcut)
+    apply_front_headword_shortcut()
+
+
 def apply_lookup_shortcut():
     """Apply the active settings profile's lookup shortcut to the menu action."""
     action = getattr(mw, "_immersionkitconnect_lookup_action", None)
@@ -30,6 +41,16 @@ def apply_lookup_shortcut():
 
     from aqt.qt import QKeySequence
     action.setShortcut(QKeySequence(get_lookup_shortcut()))
+
+
+def apply_front_headword_shortcut():
+    """Apply the active profile's reviewer headword lookup shortcut."""
+    action = getattr(mw, "_immersionkitconnect_front_headword_action", None)
+    if action is None:
+        return
+
+    from aqt.qt import QKeySequence
+    action.setShortcut(QKeySequence(get_front_headword_shortcut()))
 
 
 def set_show_dictionary_names(enabled):
