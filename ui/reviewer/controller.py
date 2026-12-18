@@ -23,9 +23,6 @@ def _reviewer_webview_will_set_content(web_content, context):
     if webview is None:
         return
 
-    # The context-menu hook only receives the WebView, not its Anki context.
-    # Keep references to WebViews where this add-on installed its listener so
-    # the same context-menu action can be enabled in Browser preview.
     webviews = getattr(mw, "_immersionkitconnect_lookup_webviews", None)
     if webviews is None:
         webviews = []
@@ -86,8 +83,6 @@ def _handle_js_message(handled, message, context):
         return (True, None)
 
     global_position = webview.mapToGlobal(QPoint(x, y))
-    # Use the WebView's top-level window as the popup owner. In Browser
-    # preview this is the separate preview dialog, not the main Anki window.
     popup_parent = webview.window()
 
     def show_popup():
@@ -111,13 +106,64 @@ def _show_selected_text_lookup(word, source_webview=None):
     def show_popup():
         popup = get_reviewer_popup(parent=popup_parent)
         if popup.isVisible():
-            # Keep the current popup anchored where it already is.
             popup.lookup(word)
         else:
             cursor_position = QCursor.pos()
             popup.lookup(word, (cursor_position.x(), cursor_position.y()))
 
     QTimer.singleShot(0, show_popup)
+
+
+def lookup_front_headword():
+    """Select the card's first non-whitespace run and use normal lookup flow."""
+    reviewer = getattr(mw, "reviewer", None)
+    webview = getattr(reviewer, "web", None)
+    if webview is None:
+        return
+
+    webview.eval(r"""
+        (() => {
+            const card = document.querySelector("#qa");
+            if (!card) return;
+            const walker = document.createTreeWalker(
+                card,
+                NodeFilter.SHOW_TEXT,
+                {
+                    acceptNode(node) {
+                        return node.nodeValue && /\S/.test(node.nodeValue)
+                            ? NodeFilter.FILTER_ACCEPT
+                            : NodeFilter.FILTER_REJECT;
+                    }
+                }
+            );
+            let textNode;
+            while ((textNode = walker.nextNode())) {
+                const value = textNode.nodeValue || "";
+                const match = /\S+/.exec(value);
+                if (!match) continue;
+
+                const range = document.createRange();
+                range.setStart(textNode, match.index);
+                range.setEnd(textNode, match.index + match[0].length);
+                const selection = window.getSelection();
+                if (!selection) return;
+                selection.removeAllRanges();
+                selection.addRange(range);
+
+                const rect = range.getBoundingClientRect();
+                if (!rect || (!rect.width && !rect.height)) return;
+                if (typeof pycmd === "function") {
+                    pycmd(
+                        "immersionkitconnect:lookup:"
+                        + encodeURIComponent(match[0].slice(0, 80))
+                        + ":" + Math.round(rect.left)
+                        + ":" + Math.round(rect.bottom)
+                    );
+                }
+                return;
+            }
+        })();
+    """)
 
 
 def _reviewer_webview_will_show_context_menu(webview, menu):
@@ -128,8 +174,6 @@ def _reviewer_webview_will_show_context_menu(webview, menu):
     popup_webview = getattr(popup, "webview", None) if popup is not None else None
     lookup_webviews = getattr(mw, "_immersionkitconnect_lookup_webviews", ())
 
-    # Include the review card, Browser preview WebViews where the selection
-    # listener was installed, and the dictionary popup itself.
     is_lookup_webview = (
         webview is reviewer_webview
         or any(existing is webview for existing in lookup_webviews)
@@ -153,7 +197,6 @@ def _reviewer_webview_will_show_context_menu(webview, menu):
 
 
 def _on_reviewer_state_change(state, *_):
-    # Browser preview also supports dictionary lookups.
     if state not in ("review", "browse"):
         close_reviewer_popup()
 
@@ -167,7 +210,6 @@ def init_reviewer_lookup():
         return
 
     mw.addonManager.setWebExports(__name__, r"ui/reviewer/.*")
-
     gui_hooks.webview_will_set_content.append(
         _reviewer_webview_will_set_content
     )
@@ -177,5 +219,4 @@ def init_reviewer_lookup():
     )
     gui_hooks.state_did_change.append(_on_reviewer_state_change)
     gui_hooks.profile_will_close.append(_on_profile_will_close)
-
     mw._immersionkitconnect_reviewer_hooks_installed = True
