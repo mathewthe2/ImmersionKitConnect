@@ -2,8 +2,12 @@ from aqt import mw
 from aqt.qt import QAction, QKeySequence, QMenu, Qt
 
 from .lookup import open_lookup
+from .reviewer.controller import lookup_front_headword
 from .settings import open_settings
-from .settings.preferences import get_lookup_shortcut
+from .settings.preferences import (
+    get_front_headword_shortcut,
+    get_lookup_shortcut,
+)
 
 
 def remove_menu():
@@ -14,6 +18,7 @@ def remove_menu():
         menu.deleteLater()
         mw._immersionkitconnect_menu = None
         mw._immersionkitconnect_lookup_action = None
+        mw._immersionkitconnect_front_headword_action = None
 
 
 def init_menu():
@@ -27,6 +32,13 @@ def init_menu():
     lookup_action.setShortcutContext(Qt.ShortcutContext.ApplicationShortcut)
     mw._immersionkitconnect_lookup_action = lookup_action
     menu.addAction(lookup_action)
+
+    front_headword_action = QAction("Look up front headword", menu)
+    front_headword_action.triggered.connect(lookup_front_headword)
+    front_headword_action.setShortcut(QKeySequence(get_front_headword_shortcut()))
+    front_headword_action.setShortcutContext(Qt.ShortcutContext.ApplicationShortcut)
+    mw._immersionkitconnect_front_headword_action = front_headword_action
+    menu.addAction(front_headword_action)
 
     settings_action = QAction("Settings", menu)
     settings_action.triggered.connect(open_settings)
