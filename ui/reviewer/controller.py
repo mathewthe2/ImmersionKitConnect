@@ -116,6 +116,9 @@ def _show_selected_text_lookup(word, source_webview=None):
 
 def lookup_front_headword():
     """Select the card's first non-whitespace run and use normal lookup flow."""
+    if getattr(mw, "state", None) != "review":
+        return
+
     reviewer = getattr(mw, "reviewer", None)
     webview = getattr(reviewer, "web", None)
     if webview is None:
