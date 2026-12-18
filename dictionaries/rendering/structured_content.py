@@ -277,11 +277,17 @@ class StructuredContentRenderer:
                 attributes.append(
                     f'src="{src}"'
                 )
-            if (
-                isinstance(image_resource_path, str)
-                and image_resource_path.split("?", 1)[0].lower().endswith(".svg")
-            ):
-                attributes.append('class="ik-dictionary-svg"')
+            # Dictionary packs use SVG for large kanji glyphs, but often use
+            # GIF/PNG for stroke-order frames. Mark all local image formats so
+            # monochrome raster stroke diagrams receive the same dark-mode
+            # treatment as SVG glyphs.
+            image_extension = (
+                image_resource_path.split("?", 1)[0].lower().rsplit(".", 1)[-1]
+                if isinstance(image_resource_path, str) and "." in image_resource_path
+                else ""
+            )
+            if image_extension in {"svg", "png", "gif", "jpg", "jpeg", "webp", "bmp"}:
+                attributes.append('class="ik-dictionary-media"')
 
             alt = node.get("alt")
 

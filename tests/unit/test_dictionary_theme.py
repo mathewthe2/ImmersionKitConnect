@@ -65,7 +65,7 @@ class DictionaryThemeTest(unittest.TestCase):
         css = self.theme.get_dictionary_theme_css("dark")
         self.assertIn("color-scheme:dark", css)
         self.assertIn("--ik-background:#2b2b2b", css)
-        self.assertIn("img.ik-dictionary-svg", css)
+        self.assertIn("img.ik-dictionary-media", css)
         self.assertIn("filter:invert(1) hue-rotate(180deg)", css)
 
     def test_system_theme_follows_anki_night_mode(self):
@@ -87,12 +87,12 @@ class DictionaryThemeTest(unittest.TestCase):
         self.assertIn("--ik-border:#555555", css)
         self.assertIn("color:var(--ik-link)", css)
 
-    def test_structured_svg_images_receive_adaptive_theme_class(self):
+    def test_structured_svg_and_raster_images_receive_adaptive_theme_class(self):
         source = (ROOT / "dictionaries" / "rendering" / "structured_content.py").read_text(
             encoding="utf-8"
         )
-        self.assertIn('ik-dictionary-svg', source)
-        self.assertIn('endswith', source)
+        self.assertIn('ik-dictionary-media', source)
+        self.assertIn('"svg", "png", "gif"', source)
 
     def test_both_lookup_windows_use_shared_theme_styles(self):
         lookup = (ROOT / "ui" / "lookup" / "dialog.py").read_text(
