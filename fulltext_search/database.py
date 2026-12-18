@@ -25,6 +25,7 @@ class FullTextDatabase:
                 category TEXT,
                 deck_name TEXT,
                 sentence TEXT NOT NULL,
+                tokens TEXT NOT NULL DEFAULT '',
                 translation TEXT,
                 source TEXT,
                 metadata_json TEXT NOT NULL DEFAULT '{}',
@@ -42,11 +43,11 @@ class FullTextDatabase:
             );
             CREATE TRIGGER IF NOT EXISTS sentence_ai AFTER INSERT ON sentence BEGIN
                 INSERT INTO sentence_fts(rowid, tokens, sentence, translation)
-                VALUES (new.id, '', new.sentence, coalesce(new.translation, ''));
+                VALUES (new.id, new.tokens, new.sentence, coalesce(new.translation, ''));
             END;
             CREATE TRIGGER IF NOT EXISTS sentence_ad AFTER DELETE ON sentence BEGIN
                 INSERT INTO sentence_fts(sentence_fts, rowid, tokens, sentence, translation)
-                VALUES ('delete', old.id, '', old.sentence, coalesce(old.translation, ''));
+                VALUES ('delete', old.id, old.tokens, old.sentence, coalesce(old.translation, ''));
             END;
             CREATE TRIGGER IF NOT EXISTS sentence_au AFTER UPDATE ON sentence BEGIN
                 INSERT INTO sentence_fts(sentence_fts, rowid, tokens, sentence, translation)
@@ -66,17 +67,17 @@ class FullTextDatabase:
             raise ValueError("language and sentence are required")
         cursor = self.connection.execute("""
             INSERT INTO sentence(external_id, language, category, deck_name,
-                                 sentence, translation, source, metadata_json)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                                 sentence, translation, source, metadata_json, tokens)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(language, external_id) DO UPDATE SET
                 category=excluded.category, deck_name=excluded.deck_name,
                 sentence=excluded.sentence, translation=excluded.translation,
-                source=excluded.source, metadata_json=excluded.metadata_json
+                source=excluded.source, metadata_json=excluded.metadata_json,
+                tokens=excluded.tokens
             RETURNING id
         """, (external_id, language, category, deck_name, sentence,
-              translation, source, metadata_json))
+              translation, source, metadata_json, " ".join(tokens)))
         row_id = cursor.fetchone()[0]
-        self.connection.execute("UPDATE sentence_fts SET tokens=? WHERE rowid=?", (" ".join(tokens), row_id))
         self.connection.commit()
         return row_id
 
