@@ -170,7 +170,7 @@ class _FieldTextParser(HTMLParser):
 
 
 def _front_headword_from_current_card():
-    """Get the first non-empty field token referenced by the front template."""
+    """Get the first non-empty note field referenced by the active card's front template."""
     reviewer = getattr(mw, "reviewer", None)
     card = getattr(reviewer, "card", None) if reviewer is not None else None
     if card is None:
@@ -179,19 +179,40 @@ def _front_headword_from_current_card():
 
     try:
         note = card.note()
-        template = card.template() or {}
-        question_format = str(template.get("qfmt", ""))
         field_names = set(note.keys())
+
+        # card.template() is not consistently populated with qfmt across Anki
+        # versions. The collection model is the canonical source for templates.
+        question_format = ""
+        template_source = "card.template"
+        try:
+            template = card.template() or {}
+            question_format = str(template.get("qfmt", "") or "")
+        except Exception as exc:
+            _debug_shortcut("card_template_read_error", error=repr(exc))
+
+        if not question_format:
+            model = mw.col.models.get(card.mid)
+            templates = (model or {}).get("tmpls", [])
+            card_ord = int(getattr(card, "ord", 0))
+            if 0 <= card_ord < len(templates):
+                question_format = str(templates[card_ord].get("qfmt", "") or "")
+                template_source = "collection_model"
+
         referenced_fields = []
-        # Accept ordinary, conditional, and filtered Anki field references.
-        field_pattern = r"{{\s*[#/^]?\s*(?:[^{}:]+:)?([^{}]+?)\s*}}"
-        for match in re.finditer(field_pattern, question_format):
-            field_name = match.group(1).strip()
+        for match in re.finditer(r"{{\s*([^{}]+?)\s*}}", question_format):
+            expression = match.group(1).strip()
+            if expression.startswith(("#", "^", "/")):
+                expression = expression[1:].strip()
+            field_name = expression.split(":")[-1].strip()
             if field_name in field_names and field_name not in referenced_fields:
                 referenced_fields.append(field_name)
 
         _debug_shortcut(
             "front_template_parsed",
+            source=template_source,
+            template_length=len(question_format),
+            template_preview=question_format[:500],
             fields=referenced_fields,
             available_fields=sorted(field_names),
         )
@@ -207,11 +228,9 @@ def _front_headword_from_current_card():
 
         _debug_shortcut("no_headword_in_front_fields")
     except Exception as exc:
-        _debug_shortcut(
-            "field_extraction_error",
-            error=repr(exc),
-        )
+        _debug_shortcut("field_extraction_error", error=repr(exc))
     return ""
+
 
 
 def _show_headword_popup_at_card(word, webview):
