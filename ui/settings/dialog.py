@@ -222,6 +222,8 @@ class ImmersionKitSettings(QDialog):
             QMessageBox.warning(self, "Create Profile", str(error))
             return
         self._refresh_profiles(created)
+        apply_lookup_shortcut()
+        apply_front_headword_shortcut()
         self._refresh_appearance_controls()
         self.dictionaries_tab.refresh()
         self.engines_tab.refresh()
