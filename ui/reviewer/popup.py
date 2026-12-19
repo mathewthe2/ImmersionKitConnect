@@ -472,7 +472,7 @@ class ReviewerDictionaryPopup(QDialog):
             f"color:{foreground};font-weight:600;padding:7px 6px;background:transparent;border:0;"
             "}"
             "QPushButton {"
-            f"background-color:{control};color:{foreground};border:1px solid {control_border};"
+            f"background-color:{toolbar};color:{foreground};border:1px solid transparent;"
             "border-radius:5px;padding:5px 9px;"
             "}"
             "QPushButton:hover {"
