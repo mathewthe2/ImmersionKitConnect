@@ -2,6 +2,8 @@ from urllib.parse import unquote
 import html
 import json
 import re
+from datetime import datetime
+from pathlib import Path
 from html.parser import HTMLParser
 
 from aqt import gui_hooks, mw
@@ -119,10 +121,35 @@ def _show_selected_text_lookup(word, source_webview=None):
     QTimer.singleShot(0, show_popup)
 
 
+def _debug_shortcut(event, **details):
+    """Append reviewer shortcut diagnostics to the active profile directory."""
+    try:
+        profile_folder = Path(mw.pm.profileFolder())
+        log_path = profile_folder / "immersionkitconnect" / "reviewer-shortcut.log"
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        if log_path.exists() and log_path.stat().st_size > 512 * 1024:
+            log_path.write_text(
+                "Log rotated at {}\\n".format(datetime.now().isoformat()),
+                encoding="utf-8",
+            )
+        record = {
+            "time": datetime.now().isoformat(timespec="milliseconds"),
+            "event": event,
+            **details,
+        }
+        with log_path.open("a", encoding="utf-8") as log_file:
+            log_file.write(json.dumps(record, ensure_ascii=False, default=str) + "\\n")
+    except Exception:
+        # Diagnostics must never interfere with the lookup itself.
+        pass
+
+
 def apply_front_headword_shortcut():
     """Install or update the application-wide reviewer headword shortcut."""
     shortcut = getattr(mw, "_immersionkitconnect_front_headword_shortcut", None)
-    sequence = QKeySequence(get_front_headword_shortcut())
+    shortcut_value = get_front_headword_shortcut()
+    sequence = QKeySequence(shortcut_value)
+    _debug_shortcut("shortcut_configured", shortcut=shortcut_value)
     if shortcut is None:
         shortcut = QShortcut(sequence, mw)
         shortcut.setContext(Qt.ShortcutContext.ApplicationShortcut)
@@ -144,10 +171,11 @@ class _FieldTextParser(HTMLParser):
 
 
 def _front_headword_from_current_card():
-    """Get the first visible headword token from the card's actual note field."""
+    """Get the first non-empty field token referenced by the front template."""
     reviewer = getattr(mw, "reviewer", None)
     card = getattr(reviewer, "card", None) if reviewer is not None else None
     if card is None:
+        _debug_shortcut("no_current_card")
         return ""
 
     try:
@@ -155,45 +183,156 @@ def _front_headword_from_current_card():
         template = card.template() or {}
         question_format = str(template.get("qfmt", ""))
         field_names = set(note.keys())
-        # Match regular, conditional, and filtered field references while
-        # excluding Anki's special template variables such as FrontSide.
         referenced_fields = []
-        for match in re.finditer(r"{{\s*[#/^]?\s*(?:[^{}:]+:)?([^{}]+?)\s*}}", question_format):
+        # Accept ordinary, conditional, and filtered Anki field references.
+        field_pattern = r"{{\s*[#/^]?\s*(?:[^{}:]+:)?([^{}]+?)\s*}}"
+        for match in re.finditer(field_pattern, question_format):
             field_name = match.group(1).strip()
             if field_name in field_names and field_name not in referenced_fields:
                 referenced_fields.append(field_name)
 
+        _debug_shortcut(
+            "front_template_parsed",
+            fields=referenced_fields,
+            available_fields=sorted(field_names),
+        )
         for field_name in referenced_fields:
             parser = _FieldTextParser()
             parser.feed(str(note[field_name] or ""))
-            value = html.unescape(" ".join(parser.parts)).strip()
+            value = " ".join(parser.parts).strip()
             match = re.search(r"\S+", value)
             if match:
-                return match.group(0)[:80]
-    except Exception:
-        return ""
+                word = match.group(0)[:80]
+                _debug_shortcut("headword_extracted", field=field_name, word=word)
+                return word
+
+        _debug_shortcut("no_headword_in_front_fields")
+    except Exception as exc:
+        _debug_shortcut(
+            "field_extraction_error",
+            error=repr(exc),
+        )
     return ""
 
 
+def _show_headword_popup_at_card(word, webview):
+    """Anchor the popup to the rendered headword, independent of the mouse."""
+    state = {"finished": False}
+
+    def show_at(position, source):
+        if state["finished"]:
+            return
+        state["finished"] = True
+        try:
+            popup = get_reviewer_popup(parent=webview.window())
+            popup.lookup(word, position)
+            _debug_shortcut(
+                "popup_lookup_called",
+                word=word,
+                position=position,
+                source=source,
+                visible=popup.isVisible(),
+            )
+        except Exception as exc:
+            _debug_shortcut(
+                "popup_open_error",
+                word=word,
+                source=source,
+                error=repr(exc),
+            )
+
+    script = """
+        (() => {
+            const word = %s;
+            const card = document.querySelector("#qa");
+            if (!card) return null;
+            const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+            let node;
+            while ((node = walker.nextNode())) {
+                const parent = node.parentElement;
+                if (!parent || parent.closest("style, script, noscript, template, [hidden], [aria-hidden='true']")) {
+                    continue;
+                }
+                const value = node.nodeValue || "";
+                const index = value.indexOf(word);
+                if (index < 0) continue;
+                const range = document.createRange();
+                range.setStart(node, index);
+                range.setEnd(node, index + word.length);
+                const rect = range.getBoundingClientRect();
+                if (rect && (rect.width || rect.height)) {
+                    return {left: rect.left, bottom: rect.bottom, found: true};
+                }
+            }
+            const rect = card.getBoundingClientRect();
+            return {
+                left: rect.left + Math.min(rect.width / 2, 160),
+                bottom: rect.top + Math.min(rect.height, 40),
+                found: false
+            };
+        })();
+    """ % json.dumps(word, ensure_ascii=False)
+
+    def on_position(result):
+        try:
+            if not isinstance(result, dict):
+                _debug_shortcut("headword_position_unavailable", result=repr(result))
+                return
+            x = int(result.get("left", 0))
+            y = int(result.get("bottom", 0))
+            global_point = webview.mapToGlobal(QPoint(x, y))
+            _debug_shortcut(
+                "headword_position_resolved",
+                found=bool(result.get("found")),
+                x=x,
+                y=y,
+            )
+            show_at((global_point.x(), global_point.y()), "rendered_headword" if result.get("found") else "card_fallback")
+        except Exception as exc:
+            _debug_shortcut("headword_position_error", error=repr(exc))
+
+    try:
+        webview.page().runJavaScript(script, on_position)
+        # If the WebView callback never arrives, still show the lookup at a
+        # deterministic card position instead of silently doing nothing.
+        def fallback():
+            if state["finished"]:
+                return
+            try:
+                center = webview.rect().center()
+                point = webview.mapToGlobal(center)
+                show_at((point.x(), point.y()), "qt_card_center_fallback")
+            except Exception as exc:
+                _debug_shortcut("popup_fallback_error", error=repr(exc))
+        QTimer.singleShot(500, fallback)
+    except Exception as exc:
+        _debug_shortcut("javascript_position_error", error=repr(exc))
+        center = webview.rect().center()
+        point = webview.mapToGlobal(center)
+        show_at((point.x(), point.y()), "qt_card_center_fallback")
+
+
 def lookup_front_headword():
-    """Look up the front field's first token and show the reviewer popup."""
+    """Look up the first front-field token and anchor it to the card."""
+    _debug_shortcut("shortcut_activated", state=getattr(mw, "state", None))
     if getattr(mw, "state", None) != "review":
+        _debug_shortcut("ignored_outside_review")
         return
 
     word = _front_headword_from_current_card()
     if not word:
+        _debug_shortcut("lookup_aborted_empty_headword")
         return
 
     reviewer = getattr(mw, "reviewer", None)
     webview = getattr(reviewer, "web", None)
     if webview is None:
+        _debug_shortcut("lookup_aborted_no_reviewer_webview", word=word)
         return
 
-    # Open the popup directly. Do not depend on JavaScript/pycmd to report
-    # the selection rectangle: failure in the WebView must not suppress lookup.
-    cursor_position = QCursor.pos()
-    popup = get_reviewer_popup(parent=webview.window())
-    popup.lookup(word, (cursor_position.x(), cursor_position.y()))
+    _debug_shortcut("lookup_start", word=word)
+    _show_headword_popup_at_card(word, webview)
+
 
 
 def _reviewer_webview_will_show_context_menu(webview, menu):
