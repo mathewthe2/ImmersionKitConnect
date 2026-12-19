@@ -19,9 +19,14 @@ from .dictionaries import DictionariesTab
 from .engines import EnginesTab
 from .plugins import PluginsTab
 from .preferences import (
+    apply_front_headword_shortcut,
     apply_lookup_shortcut,
+    get_debugging_enabled,
+    get_front_headword_shortcut,
     get_lookup_shortcut,
     get_show_dictionary_names,
+    set_debugging_enabled,
+    set_front_headword_shortcut,
     set_lookup_shortcut,
     set_show_dictionary_names,
 )
@@ -46,8 +51,6 @@ class ImmersionKitSettings(QDialog):
         layout = QVBoxLayout(self)
         self.tabs = QTabWidget()
 
-        # Dictionary files are stored per Anki collection profile; enablement
-        # and ordering are preferences of the selected add-on settings profile.
         general_tab = QWidget()
         general_layout = QVBoxLayout(general_tab)
         general_layout.addWidget(QLabel("Settings profile"))
@@ -69,41 +72,35 @@ class ImmersionKitSettings(QDialog):
             "dictionary order. Dictionary files are stored per Anki profile."
         ))
 
-        general_layout.addWidget(QLabel("Look up word shortcut"))
-        self.lookup_shortcut_edit = QKeySequenceEdit(general_tab)
-        self.lookup_shortcut_edit.setToolTip(
-            "Set a keyboard shortcut to open the Look up word window. "
-            "Clear the field to disable the shortcut."
+        self.lookup_shortcut_edit = self._add_shortcut_editor(
+            general_layout,
+            "Look up word shortcut",
+            "Set a keyboard shortcut to open the Look up word window.",
+            "lookup",
         )
-        shortcut_row = QHBoxLayout()
-        shortcut_row.addWidget(self.lookup_shortcut_edit, 1)
-        self.clear_lookup_shortcut_button = QPushButton(
-            "Clear", general_tab
+        self.front_headword_shortcut_edit = self._add_shortcut_editor(
+            general_layout,
+            "Look up front headword shortcut",
+            "Select the first run of non-whitespace characters on the "
+            "review card and open the popup dictionary.",
+            "front_headword",
         )
-        self.clear_lookup_shortcut_button.setToolTip(
-            "Remove the keyboard shortcut."
+
+        self.debugging_enabled = QCheckBox("Enable debugging", general_tab)
+        self.debugging_enabled.setToolTip(
+            "Write reviewer shortcut diagnostic logs and show the Debugging menu item."
         )
-        self.clear_lookup_shortcut_button.clicked.connect(
-            lambda: self.lookup_shortcut_edit.setKeySequence(QKeySequence())
-        )
-        shortcut_row.addWidget(self.clear_lookup_shortcut_button)
-        general_layout.addLayout(shortcut_row)
-        general_layout.addWidget(QLabel(
-            "Click the field and press the shortcut you want to use."
-        ))
-        self.lookup_shortcut_edit.keySequenceChanged.connect(
-            self._save_lookup_shortcut
-        )
+        self.debugging_enabled.toggled.connect(set_debugging_enabled)
+        general_layout.addWidget(self.debugging_enabled)
+
         general_layout.addStretch()
         self.tabs.addTab(general_tab, "General")
 
         appearance_tab = QWidget()
         appearance_layout = QVBoxLayout(appearance_tab)
         appearance_layout.addWidget(QLabel("Display preferences"))
-
         self.show_dictionary_names = QCheckBox(
-            "Show dictionary names in lookup results",
-            appearance_tab,
+            "Show dictionary names in lookup results", appearance_tab
         )
         self.show_dictionary_names.setToolTip(
             "When enabled, show the source dictionary name above entries "
@@ -116,10 +113,8 @@ class ImmersionKitSettings(QDialog):
 
         self.dictionaries_tab = DictionariesTab(dictionary_service, self)
         self.tabs.addTab(self.dictionaries_tab, "Dictionaries")
-
         self.plugins_tab = PluginsTab(self)
         self.tabs.addTab(self.plugins_tab, "Plugins")
-
         self.engines_tab = EnginesTab(self)
         self.tabs.addTab(self.engines_tab, "Search Engines")
 
@@ -140,6 +135,36 @@ class ImmersionKitSettings(QDialog):
         self._refresh_appearance_controls()
         self.dictionaries_tab.refresh()
 
+    def _add_shortcut_editor(self, layout, label, tooltip, setting_name):
+        layout.addWidget(QLabel(label))
+        editor = QKeySequenceEdit(self)
+        editor.setToolTip(
+            tooltip + " Click the field and press the shortcut. Clear to disable."
+        )
+        row = QHBoxLayout()
+        row.addWidget(editor, 1)
+        clear_button = QPushButton("Clear", self)
+        clear_button.setToolTip("Remove the keyboard shortcut.")
+        if setting_name == "lookup":
+            self.clear_lookup_shortcut_button = clear_button
+            self.clear_lookup_shortcut_button.clicked.connect(
+                lambda: editor.setKeySequence(QKeySequence())
+            )
+        else:
+            self.clear_front_headword_shortcut_button = clear_button
+            self.clear_front_headword_shortcut_button.clicked.connect(
+                lambda: editor.setKeySequence(QKeySequence())
+            )
+        row.addWidget(clear_button)
+        layout.addLayout(row)
+        if setting_name == "lookup":
+            editor.keySequenceChanged.connect(self._save_lookup_shortcut)
+        else:
+            editor.keySequenceChanged.connect(
+                self._save_front_headword_shortcut
+            )
+        return editor
+
     def _refresh_profiles(self, selected=None):
         active = selected or get_active_profile()
         self.profile_select.blockSignals(True)
@@ -157,6 +182,9 @@ class ImmersionKitSettings(QDialog):
         self.remove_profile_button.setEnabled(count > 1)
 
     def _refresh_appearance_controls(self):
+        self.debugging_enabled.blockSignals(True)
+        self.debugging_enabled.setChecked(get_debugging_enabled())
+        self.debugging_enabled.blockSignals(False)
         self.show_dictionary_names.blockSignals(True)
         self.show_dictionary_names.setChecked(get_show_dictionary_names())
         self.show_dictionary_names.blockSignals(False)
@@ -165,9 +193,19 @@ class ImmersionKitSettings(QDialog):
             QKeySequence(get_lookup_shortcut())
         )
         self.lookup_shortcut_edit.blockSignals(False)
+        self.front_headword_shortcut_edit.blockSignals(True)
+        self.front_headword_shortcut_edit.setKeySequence(
+            QKeySequence(get_front_headword_shortcut())
+        )
+        self.front_headword_shortcut_edit.blockSignals(False)
 
     def _save_lookup_shortcut(self, sequence):
         set_lookup_shortcut(
+            sequence.toString(QKeySequence.SequenceFormat.PortableText)
+        )
+
+    def _save_front_headword_shortcut(self, sequence):
+        set_front_headword_shortcut(
             sequence.toString(QKeySequence.SequenceFormat.PortableText)
         )
 
@@ -175,7 +213,10 @@ class ImmersionKitSettings(QDialog):
         if not name or name == get_active_profile():
             return
         set_active_profile(name)
+        from ..menu import refresh_debugging_menu
+        refresh_debugging_menu()
         apply_lookup_shortcut()
+        apply_front_headword_shortcut()
         self._refresh_appearance_controls()
         self.dictionaries_tab.refresh()
         self.engines_tab.refresh()
@@ -195,6 +236,10 @@ class ImmersionKitSettings(QDialog):
             QMessageBox.warning(self, "Create Profile", str(error))
             return
         self._refresh_profiles(created)
+        from ..menu import refresh_debugging_menu
+        refresh_debugging_menu()
+        apply_lookup_shortcut()
+        apply_front_headword_shortcut()
         self._refresh_appearance_controls()
         self.dictionaries_tab.refresh()
         self.engines_tab.refresh()
@@ -220,8 +265,7 @@ class ImmersionKitSettings(QDialog):
         if not name:
             return
         answer = QMessageBox.question(
-            self,
-            "Remove Profile",
+            self, "Remove Profile",
             "Remove the '{}' settings profile? This does not remove any "
             "dictionaries.".format(name),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
@@ -235,7 +279,10 @@ class ImmersionKitSettings(QDialog):
             QMessageBox.warning(self, "Remove Profile", str(error))
             return
         self._refresh_profiles(active)
+        from ..menu import refresh_debugging_menu
+        refresh_debugging_menu()
         apply_lookup_shortcut()
+        apply_front_headword_shortcut()
         self._refresh_appearance_controls()
         self.dictionaries_tab.refresh()
         self.engines_tab.refresh()
