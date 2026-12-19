@@ -45,12 +45,8 @@ def apply_lookup_shortcut():
 
 def apply_front_headword_shortcut():
     """Apply the active profile's reviewer headword lookup shortcut."""
-    action = getattr(mw, "_immersionkitconnect_front_headword_action", None)
-    if action is None:
-        return
-
-    from aqt.qt import QKeySequence
-    action.setShortcut(QKeySequence(get_front_headword_shortcut()))
+    from ..reviewer.controller import apply_front_headword_shortcut as apply
+    apply()
 
 
 def set_show_dictionary_names(enabled):
