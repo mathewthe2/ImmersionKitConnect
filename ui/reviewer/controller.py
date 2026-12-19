@@ -142,46 +142,65 @@ def lookup_front_headword():
         (() => {
             const card = document.querySelector("#qa");
             if (!card) return;
+
             const walker = document.createTreeWalker(
                 card,
-                NodeFilter.SHOW_TEXT,
-                {
-                    acceptNode(node) {
-                        return node.nodeValue && /\S/.test(node.nodeValue)
-                            ? NodeFilter.FILTER_ACCEPT
-                            : NodeFilter.FILTER_REJECT;
-                    }
-                }
+                NodeFilter.SHOW_TEXT
             );
+            let firstNode = null;
+            let firstOffset = 0;
+            let lastNode = null;
+            let lastOffset = 0;
+            let finished = false;
             let textNode;
+
             while ((textNode = walker.nextNode())) {
                 const value = textNode.nodeValue || "";
-                const match = /\S+/.exec(value);
-                if (!match) continue;
+                for (let index = 0; index < value.length; index += 1) {
+                    if (/\\s/.test(value[index])) {
+                        if (firstNode) {
+                            finished = true;
+                            break;
+                        }
+                        continue;
+                    }
 
-                const range = document.createRange();
-                range.setStart(textNode, match.index);
-                range.setEnd(textNode, match.index + match[0].length);
-                const selection = window.getSelection();
-                if (!selection) return;
-                selection.removeAllRanges();
-                selection.addRange(range);
-
-                const rect = range.getBoundingClientRect();
-                if (!rect || (!rect.width && !rect.height)) return;
-                if (typeof pycmd === "function") {
-                    pycmd(
-                        "immersionkitconnect:lookup:"
-                        + encodeURIComponent(match[0].slice(0, 80))
-                        + ":" + Math.round(rect.left)
-                        + ":" + Math.round(rect.bottom)
-                    );
+                    if (!firstNode) {
+                        firstNode = textNode;
+                        firstOffset = index;
+                    }
+                    lastNode = textNode;
+                    lastOffset = index + 1;
                 }
-                return;
+                if (finished) break;
+            }
+
+            if (!firstNode || !lastNode) return;
+
+            const range = document.createRange();
+            range.setStart(firstNode, firstOffset);
+            range.setEnd(lastNode, lastOffset);
+
+            const word = range.toString().trim().slice(0, 80);
+            const selection = window.getSelection();
+            if (!word || !selection) return;
+
+            selection.removeAllRanges();
+            selection.addRange(range);
+
+            const rect = range.getBoundingClientRect();
+            if (!rect || (!rect.width && !rect.height)) return;
+
+            if (typeof pycmd === "function") {
+                pycmd(
+                    "immersionkitconnect:lookup:"
+                    + encodeURIComponent(word)
+                    + ":" + Math.round(rect.left)
+                    + ":" + Math.round(rect.bottom)
+                );
             }
         })();
     """)
-
 
 def _reviewer_webview_will_show_context_menu(webview, menu):
     """Add a dictionary action to supported review and preview WebViews."""
