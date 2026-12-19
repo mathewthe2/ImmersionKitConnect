@@ -10,7 +10,7 @@ from aqt.browser.previewer import Previewer
 from aqt.qt import QCursor, QKeySequence, QPoint, QShortcut, QTimer, Qt
 from aqt.reviewer import Reviewer
 
-from ..settings.preferences import get_front_headword_shortcut
+from ..settings.preferences import get_debugging_enabled, get_front_headword_shortcut
 from .popup import close_reviewer_popup, get_reviewer_popup
 
 
@@ -121,7 +121,9 @@ def _show_selected_text_lookup(word, source_webview=None):
 
 
 def _debug_shortcut(event, **details):
-    """Append reviewer shortcut diagnostics to the active profile directory."""
+    """Append reviewer shortcut diagnostics when debugging is enabled."""
+    if not get_debugging_enabled():
+        return
     try:
         profile_folder = Path(mw.pm.profileFolder())
         log_path = profile_folder / "immersionkitconnect" / "reviewer-shortcut.log"
