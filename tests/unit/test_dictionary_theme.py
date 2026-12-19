@@ -37,6 +37,16 @@ class DictionaryThemeTest(unittest.TestCase):
         else:
             sys.modules["aqt.theme"] = self.previous_theme
 
+    def test_theme_selection_and_dark_media_filter(self):
+        self.theme_module.theme_manager.night_mode = True
+        self.assertFalse(self.theme.is_dictionary_dark_theme("light"))
+        self.assertTrue(self.theme.is_dictionary_dark_theme("dark"))
+        self.assertTrue(self.theme.is_dictionary_dark_theme("system"))
+        self.assertIn("color-scheme:light", self.theme.get_dictionary_theme_css("light"))
+        dark_css = self.theme.get_dictionary_theme_css("dark")
+        self.assertIn("img.ik-dictionary-media", dark_css)
+        self.assertIn("filter:invert(1) hue-rotate(180deg)", dark_css)
+
     def test_light_theme_uses_light_colors(self):
         self.theme_module.theme_manager.night_mode = False
         css = self.theme.get_dictionary_theme_css()
@@ -61,7 +71,33 @@ class DictionaryThemeTest(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn("get_dictionary_theme_css()", lookup)
-        self.assertIn("get_dictionary_theme_css()", popup)
+        self.assertIn("get_dictionary_theme_css(get_popup_dictionary_theme())", popup)
+        self.assertIn("def _apply_native_theme(self)", popup)
+        self.assertIn("QFrame#ik-popup-header", popup)
+        self.assertIn('f"background-color:{toolbar};color:{foreground};border:1px solid transparent;"', popup)
+        self.assertIn('f"background-color:{hover};"', popup)
+        self.assertIn('"QPushButton:hover:!disabled {"', popup)
+        self.assertIn('"QPushButton:disabled {"', popup)
+        self.assertIn('disabled_foreground = "#777777"', popup)
+        self.assertIn('disabled_foreground = "#999999"', popup)
+        self.assertIn('self.back_button.setEnabled(self._history_index > 0)', popup)
+        self.assertIn('self.forward_button.setEnabled(', popup)
+        self.assertIn('"QComboBox {"', popup)
+        self.assertIn('f"background-color:{toolbar};color:{foreground};border:1px solid transparent;"', popup)
+        self.assertIn('"QComboBox::drop-down {"', popup)
+        self.assertIn('"QComboBox QAbstractItemView {"', popup)
+        self.assertIn('f"selection-background-color:{hover};selection-color:{foreground};"', popup)
+        self.assertIn('border, toolbar = "#555555", "#242424"', popup)
+        self.assertIn('border, toolbar = "#d0d0d0", "#f2f2f2"', popup)
+        self.assertIn("self._apply_native_theme()", popup)
+        self.assertIn('addItem("System", "system")', (ROOT / "ui" / "settings" / "dialog.py").read_text(encoding="utf-8"))
+        self.assertIn('addItem("Light", "light")', (ROOT / "ui" / "settings" / "dialog.py").read_text(encoding="utf-8"))
+        self.assertIn('addItem("Dark", "dark")', (ROOT / "ui" / "settings" / "dialog.py").read_text(encoding="utf-8"))
+
+    def test_structured_images_receive_theme_class(self):
+        source = (ROOT / "dictionaries" / "rendering" / "structured_content.py").read_text(encoding="utf-8")
+        self.assertIn("ik-dictionary-media", source)
+        self.assertIn('"svg", "png", "gif"', source)
 
     def test_entry_styles_use_theme_variables(self):
         source = (ROOT / "dictionaries" / "rendering" / "entry.py").read_text(

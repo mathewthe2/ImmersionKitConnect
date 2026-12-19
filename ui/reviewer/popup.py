@@ -14,11 +14,17 @@ from aqt.webview import AnkiWebView
 
 from ...dictionaries.rendering import render_lookup_results_by_source
 from ...dictionaries.rendering.resources import get_dictionary_resource_server
-from ...dictionaries.rendering.theme import get_dictionary_theme_css
+from ...dictionaries.rendering.theme import (
+    get_dictionary_theme_css,
+    is_dictionary_dark_theme,
+)
 from ...dictionaries.runtime import create_dictionary_runtime
 from ...engines.registry import get_engine_registry
 from ..settings.engines import get_engine_settings, is_engine_enabled
-from ..settings.preferences import get_show_dictionary_names
+from ..settings.preferences import (
+    get_show_dictionary_names,
+    get_popup_dictionary_theme,
+)
 
 
 class _DictionaryLinkParser(HTMLParser):
@@ -113,6 +119,7 @@ class ReviewerDictionaryPopup(QDialog):
         self.resize(500, 320)
 
         self._current_word = ""
+        self._current_body = ""
         self._active_engine_id = "dictionary"
         self._massif_max_results = 0
         self._massif_loading = False
@@ -133,16 +140,8 @@ class ReviewerDictionaryPopup(QDialog):
         root.setContentsMargins(8, 8, 8, 8)
         root.setSpacing(0)
 
-        self.setStyleSheet(
-            "#immersionkitconnect-reviewer-popup {"
-            "background: palette(base); border: 1px solid palette(mid);"
-            "}"
-            "QLabel#ik-popup-title { font-weight: 600; padding: 7px 6px; }"
-            "QPushButton { border: none; padding: 5px 9px; }"
-            "QPushButton:disabled { color: palette(mid); }"
-        )
-
         header = QFrame(self)
+        header.setObjectName("ik-popup-header")
         header_layout = QHBoxLayout(header)
         header_layout.setContentsMargins(2, 2, 4, 2)
         header_layout.setSpacing(2)
@@ -181,6 +180,7 @@ class ReviewerDictionaryPopup(QDialog):
         self.close_button.clicked.connect(self.hide)
         header_layout.addWidget(self.close_button)
         root.addWidget(header)
+        self._apply_native_theme()
 
         self.webview = AnkiWebView(self, title="ImmersionKit Reviewer Popup")
         self.webview.requiresCol = False
@@ -363,7 +363,7 @@ class ReviewerDictionaryPopup(QDialog):
     def _document(self, body):
         theme_css = (
             "<style>"
-            + get_dictionary_theme_css()
+            + get_dictionary_theme_css(get_popup_dictionary_theme())
             + "html{overflow-y:scroll !important;scrollbar-gutter:stable;"
             "overflow-x:hidden;overscroll-behavior-y:none;}"
             "body{overscroll-behavior-y:none;}"
@@ -450,6 +450,62 @@ class ReviewerDictionaryPopup(QDialog):
             + "</head><body>" + body + "</body></html>"
         )
 
+    def _apply_native_theme(self):
+        """Apply the selected appearance to the native popup and toolbar."""
+        dark = is_dictionary_dark_theme(get_popup_dictionary_theme())
+        if dark:
+            background, foreground = "#2b2b2b", "#eeeeee"
+            border, toolbar = "#555555", "#242424"
+            control, hover, control_border = "#414141", "#505050", "#555555"
+            disabled_foreground = "#777777"
+        else:
+            background, foreground = "#ffffff", "#222222"
+            border, toolbar = "#d0d0d0", "#f2f2f2"
+            control, hover, control_border = "#e7e7e7", "#dcdcdc", "#c8c8c8"
+            disabled_foreground = "#999999"
+        self.setStyleSheet(
+            "#immersionkitconnect-reviewer-popup {"
+            f"background-color:{background};border:1px solid {border};"
+            "}"
+            "QFrame#ik-popup-header {"
+            f"background-color:{toolbar};color:{foreground};border-bottom:1px solid {border};"
+            "}"
+            "QLabel#ik-popup-title {"
+            f"color:{foreground};font-weight:600;padding:7px 6px;background:transparent;border:0;"
+            "}"
+            "QPushButton {"
+            f"background-color:{toolbar};color:{foreground};border:1px solid transparent;"
+            "border-radius:5px;padding:5px 9px;"
+            "}"
+            "QPushButton:hover:!disabled {"
+            f"background-color:{hover};"
+            "}"
+            "QPushButton:disabled {"
+            f"background-color:{toolbar};color:{disabled_foreground};"
+            "border:1px solid transparent;"
+            "}"
+            "QComboBox {"
+            f"background-color:{toolbar};color:{foreground};border:1px solid transparent;"
+            "border-radius:5px;padding:4px 7px;"
+            "}"
+            "QComboBox:hover {"
+            f"background-color:{hover};"
+            "}"
+            "QComboBox::drop-down {"
+            "background:transparent;border:0;width:22px;"
+            "}"
+            "QComboBox QAbstractItemView {"
+            f"background-color:{toolbar};color:{foreground};"
+            f"selection-background-color:{hover};selection-color:{foreground};"
+            f"border:1px solid {border};outline:0;"
+            "}"
+        )
+
+    def refresh_theme(self):
+        self._apply_native_theme()
+        if self._current_body:
+            self.webview.setHtml(self._document(self._current_body))
+
     def lookup(self, word, global_position=None, add_history=True):
         word = str(word or "").strip()
         if not word:
@@ -465,6 +521,7 @@ class ReviewerDictionaryPopup(QDialog):
             self._massif_max_results = 0
             self._massif_loading = False
         self._current_word = word
+        self._current_body = ""
         self.title_label.setText(word)
         if global_position is not None:
             self._last_position = global_position
@@ -485,6 +542,7 @@ class ReviewerDictionaryPopup(QDialog):
         )
         if cached is not None:
             self._content_cache.move_to_end(cache_key)
+            self._current_body = cached
             self.webview.setHtml(self._document(cached))
             if engine_id == "dictionary":
                 self._schedule_link_prefetch(cached, word)
@@ -507,6 +565,7 @@ class ReviewerDictionaryPopup(QDialog):
             return
         if engine_id != "massif":
             self._cache_content(cache_key, body)
+        self._current_body = body
         self.webview.setHtml(self._document(body))
         if engine_id == "dictionary":
             self._schedule_link_prefetch(body, word)

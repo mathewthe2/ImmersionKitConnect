@@ -25,10 +25,12 @@ from .preferences import (
     get_front_headword_shortcut,
     get_lookup_shortcut,
     get_show_dictionary_names,
+    get_popup_dictionary_theme,
     set_debugging_enabled,
     set_front_headword_shortcut,
     set_lookup_shortcut,
     set_show_dictionary_names,
+    set_popup_dictionary_theme,
 )
 from .profiles import (
     create_profile,
@@ -99,6 +101,15 @@ class ImmersionKitSettings(QDialog):
         appearance_tab = QWidget()
         appearance_layout = QVBoxLayout(appearance_tab)
         appearance_layout.addWidget(QLabel("Display preferences"))
+        appearance_layout.addWidget(QLabel("Popup dictionary theme"), 0)
+        self.popup_dictionary_theme = QComboBox(appearance_tab)
+        self.popup_dictionary_theme.addItem("System", "system")
+        self.popup_dictionary_theme.addItem("Light", "light")
+        self.popup_dictionary_theme.addItem("Dark", "dark")
+        self.popup_dictionary_theme.currentIndexChanged.connect(
+            self._save_popup_dictionary_theme
+        )
+        appearance_layout.addWidget(self.popup_dictionary_theme)
         self.show_dictionary_names = QCheckBox(
             "Show dictionary names in lookup results", appearance_tab
         )
@@ -182,6 +193,10 @@ class ImmersionKitSettings(QDialog):
         self.remove_profile_button.setEnabled(count > 1)
 
     def _refresh_appearance_controls(self):
+        self.popup_dictionary_theme.blockSignals(True)
+        theme_index = self.popup_dictionary_theme.findData(get_popup_dictionary_theme())
+        self.popup_dictionary_theme.setCurrentIndex(max(0, theme_index))
+        self.popup_dictionary_theme.blockSignals(False)
         self.debugging_enabled.blockSignals(True)
         self.debugging_enabled.setChecked(get_debugging_enabled())
         self.debugging_enabled.blockSignals(False)
@@ -198,6 +213,11 @@ class ImmersionKitSettings(QDialog):
             QKeySequence(get_front_headword_shortcut())
         )
         self.front_headword_shortcut_edit.blockSignals(False)
+
+    def _save_popup_dictionary_theme(self, index):
+        theme = self.popup_dictionary_theme.itemData(index)
+        if theme:
+            set_popup_dictionary_theme(theme)
 
     def _save_lookup_shortcut(self, sequence):
         set_lookup_shortcut(
@@ -223,6 +243,7 @@ class ImmersionKitSettings(QDialog):
         popup = getattr(mw, "_immersionkitconnect_reviewer_popup", None)
         if popup is not None:
             popup._content_cache.clear()
+            popup.refresh_theme()
 
     def _create_profile(self):
         name, accepted = QInputDialog.getText(
