@@ -5,6 +5,7 @@ from aqt.browser.previewer import Previewer
 from aqt.qt import QCursor, QKeySequence, QPoint, QShortcut, QTimer, Qt
 from aqt.reviewer import Reviewer
 
+from ..settings.preferences import get_front_headword_shortcut
 from .popup import close_reviewer_popup, get_reviewer_popup
 
 
@@ -117,12 +118,7 @@ def _show_selected_text_lookup(word, source_webview=None):
 def apply_front_headword_shortcut():
     """Install or update the application-wide reviewer headword shortcut."""
     shortcut = getattr(mw, "_immersionkitconnect_front_headword_shortcut", None)
-    sequence = QKeySequence(
-        __import__(
-            "ui.settings.preferences",
-            fromlist=["get_front_headword_shortcut"],
-        ).get_front_headword_shortcut()
-    )
+    sequence = QKeySequence(get_front_headword_shortcut())
     if shortcut is None:
         shortcut = QShortcut(sequence, mw)
         shortcut.setContext(Qt.ShortcutContext.ApplicationShortcut)
