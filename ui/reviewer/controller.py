@@ -1,4 +1,8 @@
 from urllib.parse import unquote
+import html
+import json
+import re
+from html.parser import HTMLParser
 
 from aqt import gui_hooks, mw
 from aqt.browser.previewer import Previewer
@@ -128,9 +132,56 @@ def apply_front_headword_shortcut():
         shortcut.setKey(sequence)
 
 
+class _FieldTextParser(HTMLParser):
+    """Extract readable text from a raw Anki note field value."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts = []
+
+    def handle_data(self, data):
+        self.parts.append(data)
+
+
+def _front_headword_from_current_card():
+    """Get the first visible headword token from the card's actual note field."""
+    reviewer = getattr(mw, "reviewer", None)
+    card = getattr(reviewer, "card", None) if reviewer is not None else None
+    if card is None:
+        return ""
+
+    try:
+        note = card.note()
+        template = card.template() or {}
+        question_format = str(template.get("qfmt", ""))
+        field_names = set(note.keys())
+        # Match regular, conditional, and filtered field references while
+        # excluding Anki's special template variables such as FrontSide.
+        referenced_fields = []
+        for match in re.finditer(r"{{\\s*[#/^]?\\s*(?:[^{}:]+:)?([^{}]+?)\\s*}}", question_format):
+            field_name = match.group(1).strip()
+            if field_name in field_names and field_name not in referenced_fields:
+                referenced_fields.append(field_name)
+
+        for field_name in referenced_fields:
+            parser = _FieldTextParser()
+            parser.feed(str(note[field_name] or ""))
+            value = html.unescape(" ".join(parser.parts)).strip()
+            match = re.search(r"\\S+", value)
+            if match:
+                return match.group(0)[:80]
+    except Exception:
+        return ""
+    return ""
+
+
 def lookup_front_headword():
-    """Select the card's first non-whitespace run and use normal lookup flow."""
+    """Look up the first token from the front template's actual note field."""
     if getattr(mw, "state", None) != "review":
+        return
+
+    word = _front_headword_from_current_card()
+    if not word:
         return
 
     reviewer = getattr(mw, "reviewer", None)
@@ -138,58 +189,52 @@ def lookup_front_headword():
     if webview is None:
         return
 
-    webview.eval(r"""
+    # The note field supplies the search term. The WebView is used only to
+    # find its on-card position so the existing popup opens beside the text.
+    webview.eval("""
         (() => {
+            const word = %s;
             const card = document.querySelector("#qa");
-            if (!card) return;
+            if (!card || !word) return;
 
             const walker = document.createTreeWalker(
                 card,
-                NodeFilter.SHOW_TEXT
+                NodeFilter.SHOW_TEXT,
+                {
+                    acceptNode(node) {
+                        const parent = node.parentElement;
+                        if (!parent || parent.closest("style, script, noscript, template")) {
+                            return NodeFilter.FILTER_REJECT;
+                        }
+                        if (parent.closest("[hidden], [aria-hidden='true']")) {
+                            return NodeFilter.FILTER_REJECT;
+                        }
+                        return NodeFilter.FILTER_ACCEPT;
+                    }
+                }
             );
-            let firstNode = null;
-            let firstOffset = 0;
-            let lastNode = null;
-            let lastOffset = 0;
-            let finished = false;
-            let textNode;
 
+            let textNode;
+            let rect = null;
             while ((textNode = walker.nextNode())) {
                 const value = textNode.nodeValue || "";
-                for (let index = 0; index < value.length; index += 1) {
-                    if (/\\s/.test(value[index])) {
-                        if (firstNode) {
-                            finished = true;
-                            break;
-                        }
-                        continue;
-                    }
+                const index = value.indexOf(word);
+                if (index < 0) continue;
 
-                    if (!firstNode) {
-                        firstNode = textNode;
-                        firstOffset = index;
-                    }
-                    lastNode = textNode;
-                    lastOffset = index + 1;
+                const range = document.createRange();
+                range.setStart(textNode, index);
+                range.setEnd(textNode, index + word.length);
+                const candidate = range.getBoundingClientRect();
+                if (candidate && (candidate.width || candidate.height)) {
+                    rect = candidate;
+                    break;
                 }
-                if (finished) break;
             }
 
-            if (!firstNode || !lastNode) return;
-
-            const range = document.createRange();
-            range.setStart(firstNode, firstOffset);
-            range.setEnd(lastNode, lastOffset);
-
-            const word = range.toString().trim().slice(0, 80);
-            const selection = window.getSelection();
-            if (!word || !selection) return;
-
-            selection.removeAllRanges();
-            selection.addRange(range);
-
-            const rect = range.getBoundingClientRect();
-            if (!rect || (!rect.width && !rect.height)) return;
+            if (!rect) {
+                const qaRect = card.getBoundingClientRect();
+                rect = {left: qaRect.left, bottom: qaRect.top};
+            }
 
             if (typeof pycmd === "function") {
                 pycmd(
@@ -200,7 +245,9 @@ def lookup_front_headword():
                 );
             }
         })();
-    """)
+    """.replace("%s", json.dumps(word, ensure_ascii=False)))
+
+
 
 def _reviewer_webview_will_show_context_menu(webview, menu):
     """Add a dictionary action to supported review and preview WebViews."""
