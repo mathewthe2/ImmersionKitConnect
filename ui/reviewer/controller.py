@@ -2,7 +2,7 @@ from urllib.parse import unquote
 
 from aqt import gui_hooks, mw
 from aqt.browser.previewer import Previewer
-from aqt.qt import QCursor, QPoint, QTimer
+from aqt.qt import QCursor, QKeySequence, QPoint, QShortcut, QTimer, Qt
 from aqt.reviewer import Reviewer
 
 from .popup import close_reviewer_popup, get_reviewer_popup
@@ -114,6 +114,24 @@ def _show_selected_text_lookup(word, source_webview=None):
     QTimer.singleShot(0, show_popup)
 
 
+def apply_front_headword_shortcut():
+    """Install or update the application-wide reviewer headword shortcut."""
+    shortcut = getattr(mw, "_immersionkitconnect_front_headword_shortcut", None)
+    sequence = QKeySequence(
+        __import__(
+            "ui.settings.preferences",
+            fromlist=["get_front_headword_shortcut"],
+        ).get_front_headword_shortcut()
+    )
+    if shortcut is None:
+        shortcut = QShortcut(sequence, mw)
+        shortcut.setContext(Qt.ShortcutContext.ApplicationShortcut)
+        shortcut.activated.connect(lookup_front_headword)
+        mw._immersionkitconnect_front_headword_shortcut = shortcut
+    else:
+        shortcut.setKey(sequence)
+
+
 def lookup_front_headword():
     """Select the card's first non-whitespace run and use normal lookup flow."""
     if getattr(mw, "state", None) != "review":
@@ -223,3 +241,4 @@ def init_reviewer_lookup():
     gui_hooks.state_did_change.append(_on_reviewer_state_change)
     gui_hooks.profile_will_close.append(_on_profile_will_close)
     mw._immersionkitconnect_reviewer_hooks_installed = True
+    apply_front_headword_shortcut()
