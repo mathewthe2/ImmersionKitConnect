@@ -61,7 +61,7 @@ class DebuggingWindow(QDialog):
                 )
         except OSError as error:
             self.log_view.setPlainText(
-                "Could not read the debugging log:\\n{}".format(error)
+                "Could not read the debugging log:\n{}".format(error)
             )
 
 
