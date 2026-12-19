@@ -78,13 +78,6 @@ class ImmersionKitSettings(QDialog):
             "Set a keyboard shortcut to open the Look up word window.",
             "lookup",
         )
-        self.debugging_enabled = QCheckBox("Enable debugging", general_tab)
-        self.debugging_enabled.setToolTip(
-            "Write reviewer shortcut diagnostic logs and show the Debugging menu item."
-        )
-        self.debugging_enabled.toggled.connect(set_debugging_enabled)
-        general_layout.addWidget(self.debugging_enabled)
-
         self.front_headword_shortcut_edit = self._add_shortcut_editor(
             general_layout,
             "Look up front headword shortcut",
@@ -92,6 +85,13 @@ class ImmersionKitSettings(QDialog):
             "review card and open the popup dictionary.",
             "front_headword",
         )
+
+        self.debugging_enabled = QCheckBox("Enable debugging", general_tab)
+        self.debugging_enabled.setToolTip(
+            "Write reviewer shortcut diagnostic logs and show the Debugging menu item."
+        )
+        self.debugging_enabled.toggled.connect(set_debugging_enabled)
+        general_layout.addWidget(self.debugging_enabled)
 
         general_layout.addStretch()
         self.tabs.addTab(general_tab, "General")
