@@ -32,14 +32,18 @@ class LookupShortcutTest(unittest.TestCase):
         preferences = (ROOT / "ui" / "settings" / "preferences.py").read_text(encoding="utf-8")
         dialog = (ROOT / "ui" / "settings" / "dialog.py").read_text(encoding="utf-8")
         menu = (ROOT / "ui" / "menu.py").read_text(encoding="utf-8")
+        controller = (ROOT / "ui" / "reviewer" / "controller.py").read_text(encoding="utf-8")
         self.assertIn('FRONT_HEADWORD_SHORTCUT_KEY = "front_headword_shortcut"', preferences)
         self.assertIn('get_setting(FRONT_HEADWORD_SHORTCUT_KEY, "")', preferences)
         self.assertIn("set_setting(FRONT_HEADWORD_SHORTCUT_KEY, shortcut)", preferences)
         self.assertIn("apply_front_headword_shortcut()", preferences)
         self.assertIn("front_headword_shortcut_edit", dialog)
         self.assertIn("clear_front_headword_shortcut_button", dialog)
-        self.assertIn('QAction("Look up front headword", menu)', menu)
-        self.assertIn("QKeySequence(get_front_headword_shortcut())", menu)
+        self.assertNotIn("Look up front headword", menu)
+        self.assertIn("QShortcut(sequence, mw)", controller)
+        self.assertIn("Qt.ShortcutContext.ApplicationShortcut", controller)
+        self.assertIn("shortcut.activated.connect(lookup_front_headword)", controller)
+        self.assertIn("QKeySequence(get_front_headword_shortcut())", controller)
 
 
 if __name__ == "__main__":
