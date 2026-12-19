@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class ReviewerHeadwordShortcutTest(unittest.TestCase):
-    def test_shortcut_reads_headword_from_front_note_field(self):
+    def test_shortcut_reads_front_note_field_and_opens_popup(self):
         source = (ROOT / "ui" / "reviewer" / "controller.py").read_text(
             encoding="utf-8"
         )
@@ -16,10 +16,7 @@ class ReviewerHeadwordShortcutTest(unittest.TestCase):
         self.assertIn('template.get("qfmt", "")', source)
         self.assertIn("note[field_name]", source)
         self.assertIn("def lookup_front_headword():", source)
-        self.assertIn("cursor_position = QCursor.pos()", source)
-        self.assertIn("popup = get_reviewer_popup(parent=webview.window())", source)
-        self.assertIn("popup.lookup(word, (cursor_position.x(), cursor_position.y()))", source)
-
+        self.assertIn("_show_headword_popup_at_card(word, webview)", source)
 
     def test_shortcut_logs_diagnostics_and_anchors_to_rendered_headword(self):
         source = (ROOT / "ui" / "reviewer" / "controller.py").read_text(
@@ -33,7 +30,8 @@ class ReviewerHeadwordShortcutTest(unittest.TestCase):
         self.assertIn("webview.page().runJavaScript(script, on_position)", source)
         self.assertIn('"rendered_headword"', source)
         self.assertIn('"qt_card_center_fallback"', source)
-        self.assertNotIn("QCursor.pos()", source)
+        shortcut_body = source.split("def lookup_front_headword():", 1)[1].split("def _reviewer_webview_will_show_context_menu", 1)[0]
+        self.assertNotIn("QCursor.pos()", shortcut_body)
 
     def test_front_template_regex_matches_normal_and_filtered_fields(self):
         source = (ROOT / "ui" / "reviewer" / "controller.py").read_text(
