@@ -8,6 +8,9 @@ from aqt.qt import (
     QLineEdit,
     QMessageBox,
     QPlainTextEdit,
+    QTextCharFormat,
+    QTextCursor,
+    QTextEdit,
     QPushButton,
     QShortcut,
     QVBoxLayout,
@@ -71,13 +74,40 @@ class DebuggingWindow(QDialog):
     def _apply_filter(self, query):
         if not query:
             self.log_view.setPlainText(self._all_log_text)
+        else:
+            normalized_query = query.casefold()
+            filtered = [
+                line for line in self._all_log_text.splitlines()
+                if normalized_query in line.casefold()
+            ]
+            self.log_view.setPlainText("\n".join(filtered))
+        self._highlight_matches(query)
+
+    def _highlight_matches(self, query):
+        """Highlight every case-insensitive occurrence in the visible log text."""
+        if not query:
+            self.log_view.setExtraSelections([])
             return
-        query = query.casefold()
-        filtered = [
-            line for line in self._all_log_text.splitlines()
-            if query in line.casefold()
-        ]
-        self.log_view.setPlainText("\n".join(filtered))
+
+        highlight_format = QTextCharFormat()
+        palette = self.log_view.palette()
+        highlight_format.setBackground(palette.color(palette.ColorRole.Highlight))
+        highlight_format.setForeground(
+            palette.color(palette.ColorRole.HighlightedText)
+        )
+
+        selections = []
+        cursor = QTextCursor(self.log_view.document())
+        while True:
+            match = self.log_view.document().find(query, cursor)
+            if match.isNull():
+                break
+            selection = QTextEdit.ExtraSelection()
+            selection.cursor = match
+            selection.format = highlight_format
+            selections.append(selection)
+            cursor = match
+        self.log_view.setExtraSelections(selections)
 
     def refresh(self):
         path = _log_path()
