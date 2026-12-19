@@ -38,6 +38,7 @@ class LookupShortcutTest(unittest.TestCase):
     def test_general_settings_exposes_debugging_checkbox(self):
         dialog = (ROOT / "ui" / "settings" / "dialog.py").read_text(encoding="utf-8")
         self.assertIn('QCheckBox("Enable debugging", general_tab)', dialog)
+        self.assertGreater(dialog.index('QCheckBox("Enable debugging", general_tab)'), dialog.index('self.front_headword_shortcut_edit ='))
         self.assertIn("get_debugging_enabled()", dialog)
         self.assertIn("set_debugging_enabled", dialog)
 
@@ -54,6 +55,13 @@ class LookupShortcutTest(unittest.TestCase):
         self.assertIn("QPlainTextEdit", viewer)
         self.assertIn("setReadOnly(True)", viewer)
         self.assertIn("def refresh(self):", viewer)
+        self.assertIn("self.search_edit.textChanged.connect(self._apply_filter)", viewer)
+        self.assertIn("QKeySequence.StandardKey.Find", viewer)
+        self.assertIn("self.find_shortcut.activated.connect(self._focus_search)", viewer)
+        self.assertIn('QPushButton("Clear logs", self)', viewer)
+        self.assertIn("path.unlink()", viewer)
+        self.assertIn('QPushButton("Copy to clipboard", self)', viewer)
+        self.assertIn("mw.app.clipboard().setText", viewer)
 
     def test_front_headword_shortcut_is_profile_scoped_and_clearable(self):
         preferences = (ROOT / "ui" / "settings" / "preferences.py").read_text(encoding="utf-8")
