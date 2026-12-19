@@ -21,9 +21,11 @@ from .plugins import PluginsTab
 from .preferences import (
     apply_front_headword_shortcut,
     apply_lookup_shortcut,
+    get_debugging_enabled,
     get_front_headword_shortcut,
     get_lookup_shortcut,
     get_show_dictionary_names,
+    set_debugging_enabled,
     set_front_headword_shortcut,
     set_lookup_shortcut,
     set_show_dictionary_names,
@@ -76,6 +78,13 @@ class ImmersionKitSettings(QDialog):
             "Set a keyboard shortcut to open the Look up word window.",
             "lookup",
         )
+        self.debugging_enabled = QCheckBox("Enable debugging", general_tab)
+        self.debugging_enabled.setToolTip(
+            "Write reviewer shortcut diagnostic logs and show the Debugging menu item."
+        )
+        self.debugging_enabled.toggled.connect(set_debugging_enabled)
+        general_layout.addWidget(self.debugging_enabled)
+
         self.front_headword_shortcut_edit = self._add_shortcut_editor(
             general_layout,
             "Look up front headword shortcut",
@@ -173,6 +182,9 @@ class ImmersionKitSettings(QDialog):
         self.remove_profile_button.setEnabled(count > 1)
 
     def _refresh_appearance_controls(self):
+        self.debugging_enabled.blockSignals(True)
+        self.debugging_enabled.setChecked(get_debugging_enabled())
+        self.debugging_enabled.blockSignals(False)
         self.show_dictionary_names.blockSignals(True)
         self.show_dictionary_names.setChecked(get_show_dictionary_names())
         self.show_dictionary_names.blockSignals(False)
