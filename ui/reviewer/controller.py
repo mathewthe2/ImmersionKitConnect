@@ -1,5 +1,4 @@
 from urllib.parse import unquote
-import html
 import json
 import re
 from datetime import datetime
@@ -129,7 +128,7 @@ def _debug_shortcut(event, **details):
         log_path.parent.mkdir(parents=True, exist_ok=True)
         if log_path.exists() and log_path.stat().st_size > 512 * 1024:
             log_path.write_text(
-                "Log rotated at {}\\n".format(datetime.now().isoformat()),
+                "Log rotated at {}\n".format(datetime.now().isoformat()),
                 encoding="utf-8",
             )
         record = {
@@ -138,7 +137,7 @@ def _debug_shortcut(event, **details):
             **details,
         }
         with log_path.open("a", encoding="utf-8") as log_file:
-            log_file.write(json.dumps(record, ensure_ascii=False, default=str) + "\\n")
+            log_file.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
     except Exception:
         # Diagnostics must never interfere with the lookup itself.
         pass
