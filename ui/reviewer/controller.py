@@ -158,7 +158,7 @@ def _front_headword_from_current_card():
         # Match regular, conditional, and filtered field references while
         # excluding Anki's special template variables such as FrontSide.
         referenced_fields = []
-        for match in re.finditer(r"{{\\s*[#/^]?\\s*(?:[^{}:]+:)?([^{}]+?)\\s*}}", question_format):
+        for match in re.finditer(r"{{\s*[#/^]?\s*(?:[^{}:]+:)?([^{}]+?)\s*}}", question_format):
             field_name = match.group(1).strip()
             if field_name in field_names and field_name not in referenced_fields:
                 referenced_fields.append(field_name)
@@ -167,7 +167,7 @@ def _front_headword_from_current_card():
             parser = _FieldTextParser()
             parser.feed(str(note[field_name] or ""))
             value = html.unescape(" ".join(parser.parts)).strip()
-            match = re.search(r"\\S+", value)
+            match = re.search(r"\S+", value)
             if match:
                 return match.group(0)[:80]
     except Exception:
