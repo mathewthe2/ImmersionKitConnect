@@ -176,7 +176,7 @@ def _front_headword_from_current_card():
 
 
 def lookup_front_headword():
-    """Look up the first token from the front template's actual note field."""
+    """Look up the front field's first token and show the reviewer popup."""
     if getattr(mw, "state", None) != "review":
         return
 
@@ -189,64 +189,11 @@ def lookup_front_headword():
     if webview is None:
         return
 
-    # The note field supplies the search term. The WebView is used only to
-    # find its on-card position so the existing popup opens beside the text.
-    webview.eval("""
-        (() => {
-            const word = %s;
-            const card = document.querySelector("#qa");
-            if (!card || !word) return;
-
-            const walker = document.createTreeWalker(
-                card,
-                NodeFilter.SHOW_TEXT,
-                {
-                    acceptNode(node) {
-                        const parent = node.parentElement;
-                        if (!parent || parent.closest("style, script, noscript, template")) {
-                            return NodeFilter.FILTER_REJECT;
-                        }
-                        if (parent.closest("[hidden], [aria-hidden='true']")) {
-                            return NodeFilter.FILTER_REJECT;
-                        }
-                        return NodeFilter.FILTER_ACCEPT;
-                    }
-                }
-            );
-
-            let textNode;
-            let rect = null;
-            while ((textNode = walker.nextNode())) {
-                const value = textNode.nodeValue || "";
-                const index = value.indexOf(word);
-                if (index < 0) continue;
-
-                const range = document.createRange();
-                range.setStart(textNode, index);
-                range.setEnd(textNode, index + word.length);
-                const candidate = range.getBoundingClientRect();
-                if (candidate && (candidate.width || candidate.height)) {
-                    rect = candidate;
-                    break;
-                }
-            }
-
-            if (!rect) {
-                const qaRect = card.getBoundingClientRect();
-                rect = {left: qaRect.left, bottom: qaRect.top};
-            }
-
-            if (typeof pycmd === "function") {
-                pycmd(
-                    "immersionkitconnect:lookup:"
-                    + encodeURIComponent(word)
-                    + ":" + Math.round(rect.left)
-                    + ":" + Math.round(rect.bottom)
-                );
-            }
-        })();
-    """.replace("%s", json.dumps(word, ensure_ascii=False)))
-
+    # Open the popup directly. Do not depend on JavaScript/pycmd to report
+    # the selection rectangle: failure in the WebView must not suppress lookup.
+    cursor_position = QCursor.pos()
+    popup = get_reviewer_popup(parent=webview.window())
+    popup.lookup(word, (cursor_position.x(), cursor_position.y()))
 
 
 def _reviewer_webview_will_show_context_menu(webview, menu):
