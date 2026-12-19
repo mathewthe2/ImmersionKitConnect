@@ -28,6 +28,33 @@ class LookupShortcutTest(unittest.TestCase):
         self.assertIn("set_setting(LOOKUP_SHORTCUT_KEY, shortcut)", source)
         self.assertIn("apply_lookup_shortcut()", source)
 
+    def test_debugging_setting_is_off_by_default_and_profile_scoped(self):
+        preferences = (ROOT / "ui" / "settings" / "preferences.py").read_text(encoding="utf-8")
+        self.assertIn('DEBUGGING_ENABLED_KEY = "debugging_enabled"', preferences)
+        self.assertIn("get_setting(DEBUGGING_ENABLED_KEY, False)", preferences)
+        self.assertIn("set_setting(DEBUGGING_ENABLED_KEY, bool(enabled))", preferences)
+        self.assertIn("refresh_debugging_menu()", preferences)
+
+    def test_general_settings_exposes_debugging_checkbox(self):
+        dialog = (ROOT / "ui" / "settings" / "dialog.py").read_text(encoding="utf-8")
+        self.assertIn('QCheckBox("Enable debugging", general_tab)', dialog)
+        self.assertIn("get_debugging_enabled()", dialog)
+        self.assertIn("set_debugging_enabled", dialog)
+
+    def test_debugging_menu_item_is_conditional(self):
+        menu = (ROOT / "ui" / "menu.py").read_text(encoding="utf-8")
+        self.assertIn('QAction("Debugging", menu)', menu)
+        self.assertIn("if get_debugging_enabled():", menu)
+        self.assertIn("menu.removeAction(action)", menu)
+        self.assertIn("open_debugging", menu)
+
+    def test_debugging_window_displays_log_file(self):
+        viewer = (ROOT / "ui" / "debugging.py").read_text(encoding="utf-8")
+        self.assertIn("reviewer-shortcut.log", viewer)
+        self.assertIn("QPlainTextEdit", viewer)
+        self.assertIn("setReadOnly(True)", viewer)
+        self.assertIn("def refresh(self):", viewer)
+
     def test_front_headword_shortcut_is_profile_scoped_and_clearable(self):
         preferences = (ROOT / "ui" / "settings" / "preferences.py").read_text(encoding="utf-8")
         dialog = (ROOT / "ui" / "settings" / "dialog.py").read_text(encoding="utf-8")
