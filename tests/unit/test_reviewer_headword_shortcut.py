@@ -15,7 +15,7 @@ class ReviewerHeadwordShortcutTest(unittest.TestCase):
         self.assertIn("card.template()", source)
         self.assertIn("mw.col.models.get(card.mid)", source)
         self.assertIn('template_source = "collection_model"', source)
-        self.assertIn('model.get("tmpls", [])', source)
+        self.assertIn('templates = (model or {}).get("tmpls", [])', source)
         self.assertIn('template.get("qfmt", "")', source)
         self.assertIn("note[field_name]", source)
         self.assertIn("def lookup_front_headword():", source)
@@ -40,7 +40,7 @@ class ReviewerHeadwordShortcutTest(unittest.TestCase):
         source = (ROOT / "ui" / "reviewer" / "controller.py").read_text(
             encoding="utf-8"
         )
-        self.assertIn(r'field_pattern = r"{{\s*[#/^]?\s*(?:[^{}:]+:)?([^{}]+?)\s*}}"', source)
+        self.assertIn('re.finditer(r"{{\\s*([^{}]+?)\\s*}}"', source)
         self.assertIn(r'match = re.search(r"\S+", value)', source)
 
     def test_shortcut_action_is_not_enabled_outside_review(self):
