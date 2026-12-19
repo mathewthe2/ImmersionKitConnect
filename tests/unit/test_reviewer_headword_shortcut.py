@@ -21,6 +21,27 @@ class ReviewerHeadwordShortcutTest(unittest.TestCase):
         self.assertIn("popup.lookup(word, (cursor_position.x(), cursor_position.y()))", source)
 
 
+    def test_shortcut_logs_diagnostics_and_anchors_to_rendered_headword(self):
+        source = (ROOT / "ui" / "reviewer" / "controller.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('reviewer-shortcut.log', source)
+        self.assertIn('_debug_shortcut("shortcut_activated"', source)
+        self.assertIn('"front_template_parsed"', source)
+        self.assertIn('"headword_extracted"', source)
+        self.assertIn('"popup_open_error"', source)
+        self.assertIn("webview.page().runJavaScript(script, on_position)", source)
+        self.assertIn('"rendered_headword"', source)
+        self.assertIn('"qt_card_center_fallback"', source)
+        self.assertNotIn("QCursor.pos()", source)
+
+    def test_front_template_regex_matches_normal_and_filtered_fields(self):
+        source = (ROOT / "ui" / "reviewer" / "controller.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn(r'field_pattern = r"{{\s*[#/^]?\s*(?:[^{}:]+:)?([^{}]+?)\s*}}"', source)
+        self.assertIn(r'match = re.search(r"\S+", value)', source)
+
     def test_shortcut_action_is_not_enabled_outside_review(self):
         source = (ROOT / "ui" / "reviewer" / "controller.py").read_text(
             encoding="utf-8"
