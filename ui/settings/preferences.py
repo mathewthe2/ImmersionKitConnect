@@ -6,6 +6,7 @@ from .profiles import get_setting, set_setting
 SHOW_DICTIONARY_NAMES_KEY = "show_dictionary_names"
 LOOKUP_SHORTCUT_KEY = "lookup_shortcut"
 FRONT_HEADWORD_SHORTCUT_KEY = "front_headword_shortcut"
+DEBUGGING_ENABLED_KEY = "debugging_enabled"
 DICTIONARY_PREFERENCES_KEY = "dictionary_preferences"
 
 
@@ -21,6 +22,16 @@ def set_lookup_shortcut(shortcut):
     shortcut = str(shortcut or "").strip()
     set_setting(LOOKUP_SHORTCUT_KEY, shortcut)
     apply_lookup_shortcut()
+
+
+def get_debugging_enabled():
+    return bool(get_setting(DEBUGGING_ENABLED_KEY, False))
+
+
+def set_debugging_enabled(enabled):
+    set_setting(DEBUGGING_ENABLED_KEY, bool(enabled))
+    from ..menu import refresh_debugging_menu
+    refresh_debugging_menu()
 
 
 def get_front_headword_shortcut():
