@@ -213,6 +213,8 @@ class ImmersionKitSettings(QDialog):
         if not name or name == get_active_profile():
             return
         set_active_profile(name)
+        from ..menu import refresh_debugging_menu
+        refresh_debugging_menu()
         apply_lookup_shortcut()
         apply_front_headword_shortcut()
         self._refresh_appearance_controls()
@@ -234,6 +236,8 @@ class ImmersionKitSettings(QDialog):
             QMessageBox.warning(self, "Create Profile", str(error))
             return
         self._refresh_profiles(created)
+        from ..menu import refresh_debugging_menu
+        refresh_debugging_menu()
         apply_lookup_shortcut()
         apply_front_headword_shortcut()
         self._refresh_appearance_controls()
@@ -275,6 +279,8 @@ class ImmersionKitSettings(QDialog):
             QMessageBox.warning(self, "Remove Profile", str(error))
             return
         self._refresh_profiles(active)
+        from ..menu import refresh_debugging_menu
+        refresh_debugging_menu()
         apply_lookup_shortcut()
         apply_front_headword_shortcut()
         self._refresh_appearance_controls()
