@@ -43,7 +43,8 @@ class LookupShortcutTest(unittest.TestCase):
         self.assertIn("QShortcut(sequence, mw)", controller)
         self.assertIn("Qt.ShortcutContext.ApplicationShortcut", controller)
         self.assertIn("shortcut.activated.connect(lookup_front_headword)", controller)
-        self.assertIn("QKeySequence(get_front_headword_shortcut())", controller)
+        self.assertIn("shortcut_value = get_front_headword_shortcut()", controller)
+        self.assertIn("sequence = QKeySequence(shortcut_value)", controller)
 
 
 if __name__ == "__main__":
